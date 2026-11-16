@@ -1,13 +1,20 @@
 ---
-description: 用 cursor-agent 评审当前改动，并按策略修复
+description: 评审当前改动并按严重度处理（走 reviewer 子代理）
 agent: build
 ---
-当前改动的评审结果如下：
+用 subagent 工具启动 `reviewer` 子代理，让它评审当前改动。
 
-!`opencode-cr $ARGUMENTS`
+评审范围：$ARGUMENTS
+（留空时：工作区相对 HEAD 的改动，含 staged、unstaged 和未跟踪文件；非空时按用户给的范围，例如 `main`、`HEAD~3`、某个目录或文件。）
 
-处理规则：
+启动它时要把信息交代清楚：
+1. 范围对应的命令（`git diff HEAD`、`git diff main...HEAD` 等），并提醒未跟踪文件要逐个读全文；
+2. 本次改动的意图与验收标准——你知道多少就说多少，不知道就不要编；
+3. 要求它按自己的规则输出：每条带 `文件:行号` 与证据，给不出证据的不许写。
+
+拿到评审结果后的处理规则：
 1. blocker：必须修。若你认为不该修，单独说明理由，不许静默跳过。
 2. major：先列出，等我确认再改。
 3. minor：只汇报，不动代码。
-4. 全部处理完后重跑一次 `opencode-cr`，最多 3 轮；出现 NO_ISSUES 就停。
+4. 修完重跑一次 `reviewer`，最多 3 轮，出现 `NO_ISSUES` 就停。
+5. 全程不许把问题合并总结，也不许调整严重度。

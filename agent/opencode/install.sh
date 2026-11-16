@@ -8,11 +8,17 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mode="${1:-}"
 
 targets=(
-  "scripts/opencode-cr|$HOME/.local/bin/opencode-cr|755"
-  "scripts/opencode-xcheck|$HOME/.local/bin/opencode-xcheck|755"
-  "config/agents/cr.md|$HOME/.config/opencode/agents/cr.md|644"
+  "config/agents/reviewer.md|$HOME/.config/opencode/agents/reviewer.md|644"
+  "config/agents/critic.md|$HOME/.config/opencode/agents/critic.md|644"
   "config/commands/cr.md|$HOME/.config/opencode/commands/cr.md|644"
   "config/commands/xcheck.md|$HOME/.config/opencode/commands/xcheck.md|644"
+)
+
+# v1（cursor-agent 版）遗留物，安装时清理
+obsolete=(
+  "$HOME/.config/opencode/agents/cr.md"
+  "$HOME/.local/bin/opencode-cr"
+  "$HOME/.local/bin/opencode-xcheck"
 )
 
 dirty=0
@@ -30,6 +36,14 @@ for item in "${targets[@]}"; do
     mkdir -p "$(dirname "$dst")"
     install -m "$perm" "$src" "$dst"
     echo "wrote   $dst"
+  fi
+done
+
+for f in "${obsolete[@]}"; do
+  if [[ "$mode" == "--check" ]]; then
+    [[ -e "$f" ]] && { echo "leftover $f"; dirty=1; }
+  else
+    [[ -e "$f" ]] && { rm -f "$f"; echo "removed $f"; }
   fi
 done
 
