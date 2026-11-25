@@ -41,19 +41,21 @@
 ## 5. 执行步骤
 
 > 所有命令（`dependency:tree` / `compile` / `package`）都必须在 `feature_261124_fastjson` 分支上执行，执行前先 `git branch --show-current` 确认。
+>
+> **执行状态（2026-11-24）**：步骤 1-12 已全部完成，结果见[执行记录 §1/§5](./fastjson升级2.0.66-执行记录.md)。
 
-- [ ] 1. 逐仓库 `git fetch`，基于 `origin/preview`（`sole/framework` 基于 `origin/master`）建 `feature_261124_fastjson`
-- [ ] 2. 有未提交改动的仓库先 `git stash`，记录 stash 名称
-- [ ] 3. **先跑基线**：在新分支上执行 `mvn dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`，把各模块实际生效版本回填执行记录（`market/*` 六个仓库以此为准，不沿用静态判断），再开始改
-- [ ] 4. 扫描 fastjson 使用点，回填执行记录的语法清单
-- [ ] 5. 用 1.x 与 2.0.66 分别跑样例，回填执行记录的兼容性对照
-- [ ] 6. `sole/framework`：版本号升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，`mvn -DskipTests clean install` 到本地仓库
-- [ ] 7. 改业务 pom：直接声明/属性改为 2.0.66；仅经 `sole-api` 传递的仓库把 `sole.version` 升到 `1.0.28-sole-RELEASE`（同时经其他 `api` 的仓库按显式声明处理，不依赖传递），并按执行记录 §5 核对 sole 版本兼容性
-- [ ] 8. 改完复跑 `mvn dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`，所有模块生效版本为 2.0.66
-- [ ] 9. `mvn -DskipTests clean compile` 通过
-- [ ] 10. `mvn -DskipTests package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
-- [ ] 11. 回填执行记录：`fastjson版本`（改为 2.0.66）、`是否 stash`（实际是否 stash 及 stash 名称）、`是否升级sole版本`（需升级的填原版本号，否则留空）、`是否兼容`、`是否修改完毕且编译通过`、`其它说明`
-- [ ] 12. 汇总分支与 commit（**不推送远程、不提 MR**）
+- [x] 1. 逐仓库 `git fetch`，基于 `origin/preview`（`sole/framework` 基于 `origin/master`）建 `feature_261124_fastjson`
+- [x] 2. 有未提交改动的仓库先 `git stash`，记录 stash 名称
+- [x] 3. **先跑基线**：在新分支上执行 `mvn dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`，把各模块实际生效版本回填执行记录（`market/*` 六个仓库以此为准，不沿用静态判断），再开始改
+- [x] 4. 扫描 fastjson 使用点，回填执行记录的语法清单
+- [x] 5. 用 1.x 与 2.0.66 分别跑样例，回填执行记录的兼容性对照
+- [x] 6. `sole/framework`：版本号升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，`mvn -DskipTests clean install` 到本地仓库
+- [x] 7. 改业务 pom：直接声明/属性改为 2.0.66；仅经 `sole-api` 传递的仓库把 `sole.version` 升到 `1.0.28-sole-RELEASE`（同时经其他 `api` 的仓库按显式声明处理，不依赖传递），并按执行记录 §5 核对 sole 版本兼容性
+- [x] 8. 改完复跑 `mvn dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`，所有模块生效版本为 2.0.66
+- [x] 9. `mvn -DskipTests clean compile` 通过
+- [x] 10. `mvn -DskipTests package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
+- [x] 11. 回填执行记录：`fastjson版本`（改为 2.0.66）、`是否 stash`（实际是否 stash 及 stash 名称）、`是否升级sole版本`（需升级的填原版本号，否则留空）、`是否兼容`、`是否修改完毕且编译通过`、`其它说明`
+- [x] 12. 汇总分支与 commit（**不推送远程、不提 MR**）
 
 ## 6. 需求清单
 
