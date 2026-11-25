@@ -1,8 +1,9 @@
 # youqianshenghuo 接口 20s 读超时 —— 抓包取证方案
 
-> 版本：v1.0
+> 版本：v1.1
 > 日期：2026-11-25
-> 目标：用不可否认的链路层证据，定性「请求已到达对端、响应未返回」这一卡点，完成责任划分。
+> 变更：主证据改为最外层出口；对端没有 access log；pod 抓包改为补充，允许遗漏。
+> 目标：证明响应报文有没有进入我方网络。最外层 20 秒没有响应报文，材料即可交给对端。
 
 ---
 
@@ -40,65 +41,61 @@ goa 服务部分 pod 调用 youqianshenghuo（域名 `*.yqianlife.com`，IP `8.1
 - 请求 **50ms 内到达**其系统
 - 业务系统 **1 秒内处理完成**
 - 这 11 笔中，**10 笔业务系统有日志**，**1 笔无日志**
+- **没有 access log**，拿不到 `$request_time`、`$body_bytes_sent`、`$remote_port`
+
+业务日志只说明应用收到了请求。响应字节有没有写上线路，对端证明不了。
 
 ### 1.5 我方已排除的因素
 
 | 检查项 | 结论 |
 |---|---|
-| 该 pod 调用其它机构 | 全部正常 → 排除 pod 网络栈/CNI |
-| 同期其它 pod 调用该机构 | 正常（毫秒级）→ 排除出口 IP 被限流、专线整体故障 |
-| 调用量 | 该机构全部接口 69 次/分钟 ≈ 1.15 QPS → 排除“我方压垮对端” |
-| 失败率 | 11/69 ≈ 16%，84% 正常返回 → 排除“对端整体故障/整体变慢” |
-| 本机公网直连测试 | 5 秒 26 次全部成功（TCP 37ms / TLS ~90ms），路径可达 |
+| 该 pod 调用其它机构 | 全部正常 → 排除该 pod 网络栈整体故障 |
+| 同期其它 pod 调用该机构 | 正常（毫秒级）→ 排除出口 IP 被限流、专线整体中断 |
+| 调用量 | 该机构全部接口 69 次/分钟 ≈ 1.15 QPS → 排除「我方压垮对端」 |
+| 失败形态 | 故障 pod 在故障区间内成功数为 0，同期其它 pod 仍成功 → 排除对端整体故障 |
+| 本机公网直连测试 | 5 秒 26 次全部成功（TCP 37ms / TLS ~90ms），公网路径可达 |
+
+同期正常的那些 pod 是否和故障 pod 在同一节点，还没核对。
 
 ### 1.6 当前结论与边界
 
 **已成立**：
 
-- 请求正常到达对端，业务也正常处理完成
-- 但我方在 20 秒内未收到任何响应字节
-- 同一时刻、同一 pod、同一目标，另有请求在毫秒级正常返回
-- 故障只落在一台 pod 上 → 是**连接级**，不是共享资源级
+- 10/11 有对端业务日志，应用侧 1 秒内处理完。另外 1 笔没有业务日志，单独列，不和这 10 笔写成同一个结论
+- 我方应用是精确 20 秒读超时。链路上有没有回程报文，还没有抓包
+- kr2pb 在 08:38:16–08:38:35 的 11 笔全部超时，发起时间落在约 19 秒内，是多条连接一起失败
 
-**未证实**：
+**本次要证**：
 
-- 响应是「对端没写出来」还是「写出来了但回程丢失」
-- 是否可归因于 `$request_time` 卡在网关出口
-
-这两点只能靠**抓包**定死。
+响应报文有没有进入我方最外层设备（改源地址的那一跳）。
 
 ---
 
 ## 二、卡点分层模型
 
-一次调用要经过：
-
 ```
-goa pod → 我方 NAT/防火墙 → 运营商/公网 → 对端入口(WAF/LB/Nginx) → 对端应用(userAccess)
+goa pod → 节点 → 我方 NAT/防火墙（最外层） → 专线/公网 → 对端入口 → 对端应用
 ```
 
-对端「业务系统 1 秒处理完」只证明落到了最后一跳。往回推：
-
-| 层 | 已证 | 还缺什么 |
+| 层 | 已有信息 | 本次怎么证 |
 |---|---|---|
-| goa pod 发出 | 日志有发起时刻 | 抓包确认字节出网卡 |
-| 我方 NAT/FW | 其它 pod 正常 | 该 5-tuple 的会话状态 |
-| 公网路径 | 本机可直连 | 该时段回程是否丢包 |
-| 对端入口 | 50ms 收到 | `$request_time` / `$body_bytes_sent` |
-| 对端应用 | 1s 处理完 | — |
+| 对端应用 | 10/11 有业务日志，1 秒内完成 | 不再向对端要 access log |
+| 对端入口到我方最外层 | 没有 access log，写没写出未知 | **最外层抓包 / 会话表** |
+| 最外层到节点 | 未看 | 最外层有回程、节点出口没有 |
+| 节点到 pod | 应用读超时 | 节点出口有回程时，再看 pod 抓包 |
 
-**唯一能同时覆盖第 1、2、3 层、且不依赖对方配合的证据，就是抓包。**
+pod 网卡上的零回程，包可能丢在我方 NAT 或防火墙。定责要看最外层。
 
 ---
 
 ## 三、目标
 
-1. 复现时抓到「请求已发出、响应零字节」的直接证据
-2. 拿到该连接的本地 5-tuple，可与 Java 日志、对端 access log 三方对齐
-3. 形成一份可以发给机构的、不可反驳的材料
-4. 若证据指向我方，同样能快速定位到具体网络设备（不是应用代码）
+1. 在改源地址的那一跳，抓到「请求已离开、20 秒没有响应报文」
+2. 用 conntrack 把 NAT 后的地址和端口对回 pod、源端口和发起时刻
+3. 形成可以发给机构的材料
+4. 若回程已经进入我方，分出是防火墙到节点，还是节点到 pod
 
-**非目标**：不压测对端、不使用真实业务请求做长跑、不改动业务逻辑。
+**非目标**：不压测对端、不用真实业务请求做长跑、不改业务逻辑。容器重启不用处理，个别连接漏抓不影响结论。
 
 ---
 
@@ -106,176 +103,240 @@ goa pod → 我方 NAT/防火墙 → 运营商/公网 → 对端入口(WAF/LB/Ng
 
 | 手段 | 必要性 | 作用 |
 |---|---|---|
-| **节点侧抓包（全 pod）** | **必须** | 证明「20 秒零回程」 |
-| 对端日志字段索取 | 必须 | 拿到 `$request_time` 定性对端出口 |
-| 我方 NAT 会话检查 | 备用 | 仅在抓包指向我方时启用 |
+| **最外层抓包** | **必须** | 响应报文有没有进入我方网络 |
+| **这一跳的 conntrack** | **必须** | NAT 前后五元组对照；回复方向 packets 是否为 0 |
+| pod 抓包 | 补充 | 仅当最外层已经看到响应 payload，还要往里拆时使用 |
+| 对端 access log | 没有 | 不再作为证据 |
 
-抓包为主，对端日志为辅。OkHttp 连接级打点（`EventListener`）本次不启用，仅作为后续长期监控的备选手段。
+OkHttp `EventListener` 本次不启用。
 
 ---
 
-## 五、抓包方案（主）
+## 五、抓包方案
 
-### 5.1 范围与容量
+### 5.1 先定位最外层
 
-| 项 | 值 |
-|---|---|
-| 抓取对象 | 全部 goa pod（每 pod 独立进程、独立目录） |
-| 过滤条件 | `host 8.138.147.186 and port 443` |
-| 抓取长度 | `-s 128`（仅包头，TLS 内容不可解也无需要） |
-| 分片 | `-G 3600`，每小时一片 |
-| 保留 | 最近 8 片（滚动删除） |
-| 单台 pod 体积 | 约 **40 MB / 8 小时**（8 个文件，约 5 MB/个） |
-| 20 pod 总量 | 约 800 MB |
-
-### 5.2 单 pod 抓包脚本
-
-在**每个节点**上创建 `/data/capture_one.sh`：
+在一台正在跑 goa 的节点上：
 
 ```bash
-sudo tee /data/capture_one.sh >/dev/null <<'EOF'
+date
+ip route get 8.138.147.186
+sudo conntrack -L -p tcp -d 8.138.147.186 2>/dev/null | head
+```
+
+- 会话里能看到 pod 源地址：SNAT 在本机，**每台跑 goa 的节点**都执行 5.2。节点名单用 `kubectl get pod -A -o wide | grep goa` 去重。
+- 路由下一跳是防火墙或专线设备，本机会话里没有 pod 源地址：只在**那一台设备**上抓。设备不能跑 tcpdump 时，导出同一条会话，看回复方向的 packets。
+
+下面的脚本按「本机就是最外层」来写。防火墙换成该设备上等价的抓包或会话导出，过滤条件相同。
+
+### 5.2 最外层抓包
+
+在最外层设备上创建 `/data/capture_edge.sh`：
+
+```bash
+sudo tee /data/capture_edge.sh >/dev/null <<'EOF'
 #!/bin/bash
-# $1=容器PID $2=pod名 $3=小时数
-PID="$1"; NAME="$2"; HOURS="${3:-8}"
-D="/data/pcap_yq/$NAME"
+# 在改源地址的那一跳上执行。一个设备一份 tcpdump + 一份 conntrack。
+set -u
+HOST="${HOST:-8.138.147.186}"
+PORT="${PORT:-443}"
+IFACE="${IFACE:-}"
+D=/data/pcap_yq
 mkdir -p "$D"
-END=$(( $(date +%s) + HOURS * 3600 ))
-while [ "$(date +%s)" -lt "$END" ]; do
-  if [ ! -d "/proc/$PID" ]; then
-    echo "$(date '+%F %T') pid $PID gone, pod $NAME 可能重启" >> "$D/error.log"
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "需要 root" >&2
+  exit 1
+fi
+
+TCPDUMP=$(command -v tcpdump || true)
+[ -z "$TCPDUMP" ] && TCPDUMP=/usr/sbin/tcpdump
+if [ ! -x "$TCPDUMP" ]; then
+  echo "没有 tcpdump" >&2
+  exit 1
+fi
+
+if [ -z "$IFACE" ]; then
+  IFACE=$(ip route get "$HOST" | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')
+fi
+if [ -z "$IFACE" ]; then
+  echo "找不到出口网卡，请 IFACE=网卡名 bash $0" >&2
+  exit 1
+fi
+
+{
+  echo "==== $(date '+%F %T') ===="
+  ip route get "$HOST"
+  echo "iface=$IFACE"
+} | tee "$D/route_$(hostname).txt"
+
+if [ -f "$D/edge.pid" ] && kill -0 "$(cat "$D/edge.pid")" 2>/dev/null; then
+  echo "tcpdump 已在运行 pid=$(cat "$D/edge.pid")"
+else
+  nohup "$TCPDUMP" -i "$IFACE" -nn -s 128 -U \
+    -w "$D/edge_$(hostname)_$(date +%Y%m%d_%H%M%S).pcap" \
+    "host $HOST and port $PORT" \
+    >"$D/edge_$(hostname).log" 2>&1 &
+  echo $! > "$D/edge.pid"
+  sleep 0.5
+  if ! kill -0 "$(cat "$D/edge.pid")" 2>/dev/null; then
+    echo "tcpdump 启动失败" >&2
+    cat "$D/edge_$(hostname).log" >&2
     exit 1
   fi
-  # -G 3600：每小时一片；-W 1：写满一片即退出，由外层循环续下一个
-  nsenter -t "$PID" -n tcpdump -i any -n -s 128 -G 3600 -W 1 \
-    -w "$D/yq_%Y%m%d_%H%M%S.pcap" 'host 8.138.147.186 and port 443' >/dev/null 2>&1
-  # 保留最近 HOURS 片
-  ls -1t "$D"/yq_*.pcap 2>/dev/null | tail -n +$(( HOURS + 1 )) | xargs -r rm -f
-done
+  echo "tcpdump pid=$(cat "$D/edge.pid") iface=$IFACE"
+fi
+
+CT=$(command -v conntrack || true)
+[ -z "$CT" ] && CT=/usr/sbin/conntrack
+if [ ! -x "$CT" ]; then
+  echo "没有 conntrack，会话对照缺失。tcpdump 继续。" | tee -a "$D/edge_$(hostname).log"
+elif [ -f "$D/ct.pid" ] && kill -0 "$(cat "$D/ct.pid")" 2>/dev/null; then
+  echo "conntrack 已在运行 pid=$(cat "$D/ct.pid")"
+else
+  nohup "$CT" -E -p tcp -d "$HOST" -o timestamp \
+    >>"$D/conntrack_$(hostname).log" 2>&1 &
+  echo $! > "$D/ct.pid"
+  sleep 0.5
+  if ! kill -0 "$(cat "$D/ct.pid")" 2>/dev/null; then
+    echo "conntrack 未运行，见 $D/conntrack_$(hostname).log。tcpdump 继续。" >&2
+  else
+    echo "conntrack pid=$(cat "$D/ct.pid")"
+  fi
+fi
 EOF
-sudo chmod +x /data/capture_one.sh
+sudo chmod +x /data/capture_edge.sh
 ```
 
-**关键点**：`nsenter -n` 进入 pod 的网络命名空间，用**宿主机的 tcpdump** 抓包。
+`-nn` 保证端口保持数字 `443`。`-U` 让抓包过程中文件就可读。不按小时切文件，避免没流量时进程不轮转。
 
-- pod 镜像没装 tcpdump 也能用
-- 看到的源端口就是 Java 里的本地端口，可直接对号
-- 不污染容器内文件系统
-
-### 5.3 批量启动脚本
+### 5.3 启动与检查
 
 ```bash
-sudo tee /data/capture_all.sh >/dev/null <<'EOF'
-#!/bin/bash
-# $1=小时数  $2=pod名过滤（默认 goa）
-HOURS="${1:-8}"; FILTER="${2:-goa}"
-mkdir -p /data/pcap_yq
-
-for CPID in $(sudo crictl ps -q); do
-  INFO=$(sudo crictl inspect "$CPID" 2>/dev/null) || continue
-  NAME=$(echo "$INFO" | jq -r '.status.labels["io.kubernetes.pod.name"] // empty')
-  PID=$(echo "$INFO"  | jq -r '.info.pid // empty')
-  [ -z "$NAME" ] || [ -z "$PID" ] && continue
-  case "$NAME" in *$FILTER*) ;; *) continue ;; esac
-  [ -d "/proc/$PID" ] || continue
-  if pgrep -f "capture_one.sh $PID" >/dev/null; then continue; fi
-  nohup /data/capture_one.sh "$PID" "$NAME" "$HOURS" >/dev/null 2>&1 &
-  echo "$(date '+%F %T') start $NAME pid=$PID"
-done
-EOF
-sudo chmod +x /data/capture_all.sh
-```
-
-### 5.4 启动步骤
-
-```bash
-# 1. 确认磁盘
 df -h /data
+date
+sudo /data/capture_edge.sh
 
-# 2. 本节点启动全部 goa pod
-sudo /data/capture_all.sh 8 goa
+# 进程还在，日志里没有报错
+ps -fp "$(cat /data/pcap_yq/edge.pid)"
+ls -lh /data/pcap_yq/
+tail -n 5 /data/pcap_yq/conntrack_$(hostname).log
+```
 
-# 3. 多节点批量（从跳板机）
-for n in $(kubectl get nodes -o name | cut -d/ -f2); do
-  scp /data/capture_one.sh /data/capture_all.sh "$n":/data/
-  ssh "$n" "sudo chmod +x /data/capture_*.sh && sudo /data/capture_all.sh 8 goa"
+conntrack 里一条连接有两段地址。前一段是 pod，后一段是 NAT 之后，对端如果能看到源端口，看到的是后一段的 `dport`：
+
+```
+src=172.20.7.62 dst=8.138.147.186 sport=54321 dport=443
+src=8.138.147.186 dst=公网IP sport=443 dport=40001
+```
+
+抓包里的客户端是 `公网IP.40001`，对回 `172.20.7.62:54321`。
+
+### 5.4 停止与回收
+
+```bash
+kill "$(cat /data/pcap_yq/edge.pid)" "$(cat /data/pcap_yq/ct.pid)" 2>/dev/null
+for p in /data/pcap_yq/pod_*.pid; do
+  [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
 done
-```
 
-### 5.5 健康检查
-
-```bash
-pgrep -fc capture_one.sh                  # 本节点进程数
-ls -lh /data/pcap_yq/ | tail -10          # 各 pod 目录落盘情况
-# 单点验证（任一 PID）
-sudo nsenter -t $PID -n tcpdump -i any -c 3 -nn 'host 8.138.147.186 and port 443'
-```
-
-### 5.6 停止与回收
-
-```bash
-# 停止
-sudo pkill -f capture_one.sh
-sudo pkill -f 'tcpdump.*8.138.147.186'
-
-# 打包（每节点一份）
 sudo tar czf /data/yq_$(hostname)_$(date +%m%d).tgz -C /data/pcap_yq .
-
-# 清理
-sudo rm -rf /data/pcap_yq
+# 分析完成后再删
+# sudo rm -rf /data/pcap_yq
 ```
 
-### 5.7 注意事项
+### 5.5 pod 抓包（补充）
 
-| 风险 | 处理 |
+最外层已经看到响应 payload、还要区分「节点到 pod」时才需要。漏抓、容器重启导致中断，都不影响 5.2 的结论。一个 pod 只起一份，写的是 pod 网络命名空间。
+
+```bash
+sudo tee /data/capture_pod.sh >/dev/null <<'EOF'
+#!/bin/bash
+set -u
+HOST="${HOST:-8.138.147.186}"
+FILTER="${1:-goa}"
+D=/data/pcap_yq
+mkdir -p "$D"
+command -v jq >/dev/null || { echo "需要 jq" >&2; exit 1; }
+command -v crictl >/dev/null || { echo "需要 crictl" >&2; exit 1; }
+
+n=0
+for CPID in $(crictl ps -q); do
+  INFO=$(crictl inspect "$CPID" 2>/dev/null) || continue
+  NAME=$(echo "$INFO" | jq -r '.status.labels["io.kubernetes.pod.name"] // empty')
+  PID=$(echo "$INFO" | jq -r '.info.pid // empty')
+  case "$NAME" in *$FILTER*) ;; *) continue ;; esac
+  [ -n "$PID" ] && [ -d "/proc/$PID" ] || continue
+  if [ -f "$D/pod_${NAME}.pid" ] && kill -0 "$(cat "$D/pod_${NAME}.pid")" 2>/dev/null; then
+    continue
+  fi
+  nohup nsenter -t "$PID" -n tcpdump -i any -nn -s 128 -U \
+    -w "$D/pod_${NAME}.pcap" "host $HOST and port 443" \
+    >"$D/pod_${NAME}.log" 2>&1 &
+  echo $! > "$D/pod_${NAME}.pid"
+  echo "$(date '+%F %T') pod $NAME pid=$PID tcpdump=$!"
+  n=$((n + 1))
+done
+echo "started $n"
+EOF
+sudo chmod +x /data/capture_pod.sh
+sudo /data/capture_pod.sh goa
+```
+
+启动后看对应的 `pod_<名字>.log`。有报错就这一份作废，不用补。
+
+### 5.6 注意事项
+
+| 项 | 处理 |
 |---|---|
-| pod 重启 → PID 失效 | 脚本写 `error.log` 后退出，重跑 `capture_all.sh` |
-| pod 漂移到其它节点 | 原节点抓不到，在新节点重跑即可 |
-| `/data` 空间不足 | 降 `-s 96`，或把 `HOURS` 调到 4 |
-| 节点时间不准 | 抓包前 `date` 确认与日志时区一致（CST） |
+| 抓包中途少几点、容器重启 | 不用处理 |
+| 节点时间 | 开抓前 `date`，与业务日志同为 CST |
+| `/data` 不够 | 单节点按 1 QPS、`-s 128` 跑一天，体积可以忽略 |
+| conntrack 无输出 | 这条路径的 SNAT 不在本机，改到 5.1 的下一跳 |
 
 ---
 
 ## 六、判读标准
 
-### 6.1 抓包维度
+最外层 pcap 和 pod pcap **分开分析**。判读只看最外层那一份。
 
-对每条连接看：**发出请求后，20 秒内是否收到任何回程数据包**。
+从请求 payload 发出起，到本端或对端的 FIN/RST，或到抓包结束：
 
-| 抓包现象 | 结论 | 责任 |
-|---|---|---|
-| 有出向数据，20s 内**零回程** | 我方已发出，对端未返回任何字节 | 对端入口或其内部 |
-| 有回程数据，但应用未收到 | 数据到网卡，TLS/应用层问题 | 需进一步排查（可能性极低） |
-| SYN 无 SYN-ACK | 连接未建立 | 网络中间或对端 |
-| 有 RST/FIN | 对端主动断连 | 对端 |
+| 最外层现象 | 结论 |
+|---|---|
+| 无回程（一个回程包都没有） | 响应没进我方网络，材料交给对端 |
+| 仅 ACK，没有响应 payload | 请求已被 TCP 确认，响应字节没进我方网络，材料交给对端 |
+| 对端 FIN/RST，没有响应 payload | 对端或链路设备拆了连接，没有响应正文。材料交给对端，并附上是对端发出的 FIN/RST |
+| 有响应 payload（含迟到） | 响应已经进入我方，转内侧 |
 
-### 6.2 与对端日志交叉
+内侧只在最后一行才看：
 
-| 我方抓包 | 对端 `$request_time` | 结论 |
-|---|---|---|
-| 零回程 | ≈20s | 卡在**对端网关写回**，与我方无关 |
-| 零回程 | ≈1s 且 `$body_bytes_sent` 很小 | Nginx 已交出，但数据未离开；继续看对端出口 |
-| 零回程 | ≈1s 且响应体较大 | Nginx 已把响应写入内核，丢在回程 → 双方同时抓包 |
-| 有回程 | — | 数据已到我们网卡，转我方应用层排查 |
+| 最外层 | 节点出口 | pod 网卡 | 结论 |
+|---|---|---|---|
+| 有响应 payload | 没有 | — | 丢在防火墙到节点之间 |
+| 有响应 payload | 有 | 没有 | 丢在节点到 pod |
+| 有响应 payload | 有 | 有 | 报文已进 pod，转应用层 |
 
-### 6.3 连接归组
+本端在读超时后自己会发 FIN/RST。只有对端发出的 FIN/RST 才能算对端断开。
 
-同一源端口出现多次 `failed` → 证明**同一条连接被反复复用**，坐实连接级故障。
-不同源端口 → 多条连接先后出问题，指向对端按连接/实例处理。
+复现时记下故障 pod 所在节点，看同一节点上其它 goa pod 在同一分钟调用这个 IP 是否仍是毫秒级成功。同节点也失败，优先看这台节点的出口会话。
+
+那 1 笔没有业务日志的样本单独附上，不和另外 10 笔写在一起。
+
+对端若要再分「网关没写出」还是「写出后在链路上丢了」，只能他们自己在入口抓包。
 
 ---
 
 ## 七、时间计划
 
-| 阶段 | 时间 | 动作 |
-|---|---|---|
-| 阶段 0 | 立即（09:15 前后） | 全节点启动 8 小时抓包，验证进程与落盘 |
-| 阶段 1 | 10:15 前后 | 重点观察，记录复现时刻 |
-| 阶段 2 | 复现后 30 分钟内 | 定位对应小时分片，跑分析脚本 |
-| 阶段 3 | 当日 | 发邮件索取 `$request_time` |
-| 阶段 4 | 证据齐备后 | 三方（我方/对端/网络）对表，定责 |
-| 阶段 5 | 收尾 | 停抓包、打包归档、清理 `/data` |
+高发窗口是 **08:38–08:43** 和 **10:15–10:30**。现在启动，保持到下一个这两段结束再停。
 
-> 昨日高发点为 **10:15–10:30**，当前启动 8 小时窗口（09:15–17:15）正好覆盖。
+| 阶段 | 动作 |
+|---|---|
+| 启动 | 5.1 定位最外层，跑 `capture_edge.sh`，确认进程和日志 |
+| 窗口内 | 复现后记下 pod、节点、发起时刻。抽查同节点其它 pod |
+| 窗口后 | 停抓包，只分析最外层 pcap。按第六节出结论 |
+| 收尾 | 打包 `/data/pcap_yq`。结论成立后再删 |
 
 ---
 
@@ -283,20 +344,25 @@ sudo rm -rf /data/pcap_yq
 
 ### 8.1 分析脚本
 
-`analyze_yq.sh`（位于 `/Users/zhaoxin/code/inner/analyze_yq.sh`），用于找出「已发出数据但长时间无回程」的连接。
+`/Users/zhaoxin/code/inner/analyze_yq.sh`，拷到最外层设备的 `/data/analyze_yq.sh`。默认阈值 19 秒。目录模式默认只读 `edge_*.pcap`。
 
 ```bash
-sudo TH=15 bash /data/analyze_yq.sh /data/pcap_yq/<pod>/yq_20261125_1015.pcap
+sudo bash /data/analyze_yq.sh /data/pcap_yq/edge_<主机名>_*.pcap
 ```
 
 输出示例：
 
 ```
-客户端                    服务端                出向包 回向包 最长空窗 空窗数 RST/FIN
-10.1.2.3.54321           8.138.147.186.443        2      2    20.0s      1      1
-空窗明细（> 15s）:
-  - 20.00s 空窗, 起于 +5.1s
+握手失败: 1.2.3.4.50002 > 8.138.147.186.443  无响应  首包=2026-11-24 08:40:00.000
+握手失败: 1.2.3.4.50004 > 8.138.147.186.443  本端RST  首包=2026-11-24 08:43:20.000
+其中 2 条 SYN 无 SYN-ACK：无响应 1，本端RST 1，对端RST 0
+共 4 条连接
+客户端  服务端  首包  出向数据  回程包  回程数据  空窗  判定  本端FIN  本端RST  对端FIN  对端RST
+1.2.3.4.50006  8.138.147.186.443  首包=2026-11-24 08:48:20.000  出向数据=1  回程包=0  回程数据=0  空窗=20.0s  无回程  本端FIN=1  本端RST=0  对端FIN=0  对端RST=0
+命中 1 条（空窗 >= 19s）
 ```
+
+`1.2.3.4` 在最外层抓包里是 NAT 后的公网地址，用 conntrack 对回 pod。带「直至抓包结束」的空窗表示抓到文件末尾仍没有回程，时长算到文件最后一包。本端若发了 FIN，时长截止到这条 FIN。
 
 ### 8.2 连接参数现状
 
@@ -316,8 +382,8 @@ sudo TH=15 bash /data/analyze_yq.sh /data/pcap_yq/<pod>/yq_20261125_1015.pcap
 
 | 文件 | 说明 |
 |---|---|
-| `/Users/zhaoxin/code/inner/capture_yq.sh` | 本机抓包（macOS，环形滚动） |
-| `/Users/zhaoxin/code/inner/analyze_yq.sh` | pcap 分析（macOS / Linux 通用） |
+| `/Users/zhaoxin/code/inner/analyze_yq.sh` | pcap 分析。兼容普通网卡和 `-i any` |
+| `/Users/zhaoxin/code/inner/capture_yq.sh` | 本机摸底（macOS），不作为定责证据 |
 
 ### 8.4 后续优化建议（非本次范围）
 
