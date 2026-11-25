@@ -16,16 +16,16 @@
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | acc/ams | preview | `inner/ams` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api 传递；删除未使用的 `fastjson.version` 属性；sole 兼容性：兼容（1.0.27→1.0.28 仅移除无引用的 sole-web `OkHttpAbsClientUtil`） |
 | 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
-| 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是 | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2:2.0.66`（mds-api 传递 2.0.26 会被就近选中） |
+| 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是 | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（复用根 `<fastjson.version>`，mds-api 传递 2.0.26 会被就近选中） |
 | 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容（仅移除无引用的 `ContextExecutor`/`ContextSupplier`）；测试代码 pre-existing JDK 9+ API，打包用 `-Dmaven.test.skip=true` |
 | 5 | dam/cos | preview | `market/cos` | 2.0.66 | 否 |  | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-api`/`cos-service` 均生效 |
-| 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 否 |  | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2:2.0.66`（mds-api 传递 2.0.26）；`hub-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
-| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是（1 项输出差异，见 §3） | 是 | `lps-service` 直接声明 + 显式 `fastjson2:2.0.66`（mds-api 2.0.26）；`lps-api` 仍为 1.2.83（库模块）；`BeanToMapUtil` 的 `toJSONStringWithDateFormat` 在 2.x 下 `@JSONField(format)` 优先，需回归 |
+| 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 否 |  | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（根 `<fastjson.version>` 统一为 2.0.66，mds-api 传递 2.0.26）；`hub-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
+| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是（1 项输出差异，见 §3） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（根 `<fastjson.version>` 统一为 2.0.66，mds-api 2.0.26）；`lps-api` 仍为 1.2.83（库模块）；`BeanToMapUtil` 的 `toJSONStringWithDateFormat` 在 2.x 下 `@JSONField(format)` 优先，需回归 |
 | 8 | dam/tds | preview | `inner/tds` | 2.0.66 | 否 |  | 是 | 是 | `tds-service` 直接声明；`tds-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar）；历史 `feature_20250701_fastjson` 分支未使用 |
 | 9 | dap/bds | preview | `market/bds` | 2.0.66 | 否 |  | 是 | 是 | 根 `dependencyManagement` 直接改 |
 | 10 | dap/hover | preview | `inner/hover` | 2.0.66 | 否 |  | 是 | 是 | `hover-service` 直接声明；`hover-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
 | 11 | sole/framework | master（无 preview） | `sole/framework` | 2.0.66 | 否 |  | 是 | 是 | 版本升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，已 `mvn -DskipTests clean install` 到本地仓库；`sole-api` 生效 2.0.66 |
-| 12 | support/brg | preview | `market/brg` | 2.0.66 | 否 |  | 是 | 是 | sole-api + mds-api 并存，按显式声明处理：`brg-service` 加 `fastjson`/`fastjson2` 2.0.66；`brg-api` 经 sole-api 仍为 1.2.83（库模块） |
+| 12 | support/brg | preview | `market/brg` | 2.0.66 | 否 |  | 是 | 是 | sole-api + mds-api 并存，按显式声明处理：`brg-service` 加 `fastjson`/`fastjson2`（根 `<fastjson.version>` 统一为 2.0.66）；`brg-api` 经 sole-api 仍为 1.2.83（库模块） |
 | 13 | support/cbg | preview | `inner/cbg` | 2.0.66 | 否 |  | 是 | 是 | 属性 2.0.50→2.0.66，无代码改动 |
 | 14 | support/ccs | preview | `inner/ccs` | 2.0.66 | 否 | 1.0.26-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容；surefire 配置强制 `skipTests=false`，打包用 `-Dmaven.test.skip=true` |
 | 15 | support/chg | preview | `inner/chg` | 2.0.66 | 否 |  | 是 | 是 | 属性 2.0.50→2.0.66 |
@@ -39,7 +39,7 @@
 | 23 | support/gos | preview | `inner/gos` | 2.0.66 | 否 | 1.0.26-sole-RELEASE | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version`；sole 兼容性：兼容 |
 | 24 | support/ics | preview | `inner/ics` | 无 | 否 |  | N/A | N/A | 无需改动，不出分支 |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 否 |  | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66；`mail-support-api` 经 sole-api 1.0.21 仍为 1.2.83（库模块）；测试代码 pre-existing JDK 9+ API，打包用 `-Dmaven.test.skip=true` |
-| 26 | support/trs | preview | `market/trs` | 2.0.66 | 否 |  | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2` 2.0.66；`trs-api` 经 sole-api 仍为 1.2.83（库模块） |
+| 26 | support/trs | preview | `market/trs` | 2.0.66 | 否 |  | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2`（根 `<fastjson.version>` 统一为 2.0.66）；`trs-api` 经 sole-api 仍为 1.2.83（库模块） |
 
 ## 2. 语法清单
 
@@ -161,16 +161,16 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 |---|---|---|---|
 | 1 | acc/ams | `feature_261124_fastjson` | `49ea2b91` |
 | 2 | acc/lcs | `feature_261124_fastjson` | `b11061a8` |
-| 3 | bop/widek | `feature_261124_fastjson` | `a7f56e44` |
+| 3 | bop/widek | `feature_261124_fastjson` | `6cf3d266` |
 | 4 | dam/cis | `feature_261124_fastjson` | `71d1c284` |
 | 5 | dam/cos | `feature_261124_fastjson` | `78bafdd3` |
-| 6 | dam/hub | `feature_261124_fastjson` | `56069a50` |
-| 7 | dam/lps | `feature_261124_fastjson` | `4cceaae5` |
+| 6 | dam/hub | `feature_261124_fastjson` | `9bc74ded` |
+| 7 | dam/lps | `feature_261124_fastjson` | `2895ba4f` |
 | 8 | dam/tds | `feature_261124_fastjson` | `cd72cf74` |
 | 9 | dap/bds | `feature_261124_fastjson` | `aebb0cd5` |
 | 10 | dap/hover | `feature_261124_fastjson` | `c08d6bef` |
 | 11 | sole/framework | `feature_261124_fastjson` | `463696c2` |
-| 12 | support/brg | `feature_261124_fastjson` | `74c3f728` |
+| 12 | support/brg | `feature_261124_fastjson` | `12de91a2` |
 | 13 | support/cbg | `feature_261124_fastjson` | `6bda1f2b` |
 | 14 | support/ccs | `feature_261124_fastjson` | `7060a879` |
 | 15 | support/chg | `feature_261124_fastjson` | `31fccacb` |
@@ -184,7 +184,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | 23 | support/gos | `feature_261124_fastjson` | `57654f9e` |
 | 24 | support/ics | —（不在范围） | — |
 | 25 | support/mail-support | `feature_261124_fastjson` | `bfbac453` |
-| 26 | support/trs | `feature_261124_fastjson` | `c0f60552` |
+| 26 | support/trs | `feature_261124_fastjson` | `26c09bff` |
 
 ### 5.3 基线（改前）摘要
 
