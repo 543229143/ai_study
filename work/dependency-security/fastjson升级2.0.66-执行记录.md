@@ -103,9 +103,10 @@
 | 1.2.75/1.2.83 → 2.0.66 | `JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject.parseObject(TypeReference)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample10/13` 覆盖静态变体与 `TypeReference(Type)` 构造 |
 | 1.2.75/1.2.83 → 2.0.66 | 共享引用 / 循环引用 | 共享引用 `$ref":"$.c1"`；成环时 `$ref":".."` | 共享引用一致；成环时 `$ref":"$"` | **差异（仅成环）** | `Sample11/12`：共享子对象一致；对象图成环时引用路径不同，且 `DisableCircularReferenceDetect` 下 1.x 抛 `StackOverflowError`、2.x 抛 `JSONException`；成环通常属异常数据 |
 | 1.2.75/1.2.83 → 2.0.66 | DTO 字段顺序 / 枚举 / 时区 | 字段按字母序；枚举按 `name()`；Date 格式按 JVM 默认时区 | 与 1.2.83 一致 | 兼容 | `Sample8`：声明顺序 z/a/m 输出仍为 a/id/m/z；普通枚举、重写 `toString()` 的枚举、`@JSONField(format)` 在 Asia/Shanghai 与 UTC 下均一致 |
-| 1.2.75/1.2.83 → 2.0.66 | JSON 数字字面量解析与写回（`1E-8` / `0.00000001` / `0.24000000`） | `1E-8` → `BigDecimal`，写回 `1E-8`；`0.00000001` → `BigDecimal`，写回 `1E-8`；普通小数一致 | `1E-8` → `Double`，写回 `1.0E-8`；`0.00000001` → `BigDecimal`，写回 `0.00000001`；`0.24000000` 一致 | **有差异（类型+表示）** | `Sample14`：指数写法下 1.x 是 `BigDecimal`、2.x 是 `Double`；`getBigDecimal`/`getInnerMap`/`fluentPutAll` 继承该差异；普通小数（`1.23`/`0.24000000`/`2.50`）一致。两版 `JSON.DEFAULT_PARSER_FEATURE` 均为 989（含 `UseBigDecimal`），不是配置开关差异 |
+| 1.2.75/1.2.83 → 2.0.66 | **JSON 文本解析**：`JSON.parse("1E-8")` / `JSON.parse("0.00000001")` | `1E-8` → `BigDecimal`；`0.00000001` → `BigDecimal` | `1E-8` → `Double`；`0.00000001` → `BigDecimal` | **有差异（类型）** | `Sample14`：解析方向；`JSON.DEFAULT_PARSER_FEATURE` 两版均 989（含 `UseBigDecimal`），不是配置开关；`getInnerMap`/`getBigDecimal`/`fluentPutAll` 继承该差异 |
+| 1.2.75/1.2.83 → 2.0.66 | **Java `BigDecimal` 字段序列化**：`new BigDecimal("0.00000001")` | 写回 `1E-8`（科学计数） | 写回 `0.00000001`（普通小数） | **有差异（表示）** | `Sample9`：序列化方向，值仍是 `BigDecimal`；`0.24000000`、`1E+10`、大整数、`1.0` 一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSONArray.toJavaList(Class)`、`fluentPutAll` 合并普通小数、`JSONReader` 重复 key | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample14`：`toJavaList(Long.class)`、普通小数 `fluentPutAll`、重复 key `[a=1, a=2]` 均一致 |
-| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.getInnerMap`、`JSONObject.getBigDecimal` | 普通小数一致；`1E-8` 下 1.x `1E-8` | 普通小数一致；`1E-8` 下 2.x `1.0E-8` | **差异继承自数字解析** | 见上一条；业务金额/费率通常为普通小数，不触发 |
+| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.getInnerMap`、`JSONObject.getBigDecimal` | 普通小数一致；`1E-8` 下 1.x `1E-8` | 普通小数一致；`1E-8` 下 2.x `1.0E-8` | **差异继承自 JSON 文本解析** | `1E-8` 写法触发；业务金额/费率通常为普通小数，不触发 |
 | 1.2.75/1.2.83 → 2.0.66 | hub `ChannelBizDataSerializer`（超长字符串截断）、goc `ParameterizedTypeImpl(new Type[]{responseClass}, null, responseClass)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample14` 实际类验证；goc 构造方式解析结果一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `@JSONType(naming = SnakeCase/CamelCase)`（gos 14 个类） | 样例输出 `{"id_card_no":...}` | 与 1.2.83 逐字节一致 | 兼容 | 字段命名策略一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `@JSONField(serialize=false / alternateNames / serializeUsing / deserializeUsing)`（fms/gos/goa） | 样例：secret 不输出、`old_name` 可反序列化、自定义 Serializer/Deserializer 生效 | 与 1.2.83 逐字节一致 | 兼容 | 自定义 `ObjectSerializer`/`ObjectDeserializer` 在 2.x 兼容层生效 |
@@ -120,7 +121,7 @@
 
 - `1.2.83` vs `1.2.75`：23 行输出完全一致。
 - `2.0.50` vs `2.0.66`：23 行输出完全一致。
-- `1.2.75`/`1.2.83` vs `2.0.66`：基础 Sample（23 行）中仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异，其余 22 行一致；扩展样例另发现数字解析/写回差异（`1E-8` 类型变化）与成环 `$ref` 差异（见上表）。
+- `1.2.75`/`1.2.83` vs `2.0.66`：基础 Sample（23 行）中仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异，其余 22 行一致；扩展样例另发现 JSON 解析类型差异（`1E-8`，3a）、`BigDecimal` 序列化表示差异（3b）与成环 `$ref` 差异（见上表）。
 - 扩展样例（`Sample2.java`）：`@JSONType(naming)`、`@JSONField(serialize=false/alternateNames/serializeUsing/deserializeUsing)`、`IgnoreNonFieldGetter`、`toJSONBytes`、`JSONObject.parseArray`，1.2.83 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample3.java`）：fastjson2 `DateUtils.parseDate`、`JSONObject.parseObject`、`annotation.JSONField`，2.0.26/2.0.48 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample4.java`）：`JSONObject.toJSONString`、`JSONArray.toJSONString`、`Feature.OrderedField` 键顺序，1.2.83 与 2.0.66 完全一致。
@@ -195,10 +196,11 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 行为差异 1：`lps` 的 `JSON.toJSONStringWithDateFormat` 与 `@JSONField(format)` 叠加场景，2.x 改为字段注解优先（1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`）；该方法**全仓无调用**，无实际影响。
 - 行为差异 2：`widek` 的 `FastJsonHttpMessageConverter` 未显式设 dateFormat，2.x 默认值由 `null` 变为 `yyyy-MM-dd HH:mm:ss`，Date 会从时间戳变字符串；已补 `setDateFormat(null)` 修复并实测一致。
-- 行为差异 3（数字解析/写回）：JSON 中 `1E-8`，1.x 解析为 `BigDecimal`、写回 `1E-8`；2.x 解析为 `Double`、写回 `1.0E-8`。`0.00000001` 两边都是 `BigDecimal`，写回分别为 `1E-8` / `0.00000001`；`0.24000000` 等普通小数一致。`getBigDecimal`/`getInnerMap`/`fluentPutAll` 会继承该差异。
+- 行为差异 3a（JSON 文本解析）：`JSON.parse("1E-8")` 1.x 返回 `BigDecimal`、2.x 返回 `Double`；`JSON.parse("0.00000001")` 两边都是 `BigDecimal`。只影响从 JSON 文本解析后 `JSONObject.get()` 拿到的值。
+- 行为差异 3b（Java `BigDecimal` 序列化）：字段本身是 `BigDecimal` 时，`new BigDecimal("0.00000001")` 1.x 写回 `1E-8`、2.x 写回 `0.00000001`；`0.24000000` 不受影响。与 3a 是相反方向，不要混为一谈。
 - 风险提示：`JSONObject.get("x")` 在指数写法下 1.x 返回 `BigDecimal`、2.x 返回 `Double`；已 grep 无 `(BigDecimal) get(...)` 强转，lcs/tds/hover/widek 的 `instanceof BigDecimal` 分支有 `Number` 兜底，但 lcs 的相等比较对 `Double` 与 `BigDecimal` 可能判为不等，需关注指数写法的数据。
 - 行为差异 4：对象图成环时循环引用路径 1.x 为 `..`、2.x 为 `$`（共享引用一致）；成环通常属异常数据，正常 DTO 不受影响。
-- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；基础 Sample（23 行）中 `1.2.75`/`1.2.83` vs `2.0.66` 仅 `toJSONStringWithDateFormat` 1 行差异，扩展样例另发现数字解析/写回差异（`1E-8` 类型变化）与成环 `$ref` 差异。
+- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；基础 Sample（23 行）中 `1.2.75`/`1.2.83` vs `2.0.66` 仅 `toJSONStringWithDateFormat` 1 行差异，扩展样例另发现 JSON 解析类型差异（`1E-8`，3a）、`BigDecimal` 序列化表示差异（3b）与成环 `$ref` 差异。
 
 ### 5.2 分支与 commit（仅本地，未 push、未提 MR）
 
