@@ -16,7 +16,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | acc/ams | preview | `inner/ams` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api 传递；删除未使用的 `fastjson.version` 属性；sole 兼容性：兼容（1.0.27→1.0.28 仅移除无引用的 sole-web `OkHttpAbsClientUtil`） |
 | 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
-| 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是 | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（复用根 `<fastjson.version>`，mds-api 传递 2.0.26 会被就近选中）；`ConverterConfig` 补 `setDateFormat(null)`，避免 2.x 默认日期格式把 Date 从时间戳变字符串 |
+| 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是（已修复 dateFormat 差异） | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（复用根 `<fastjson.version>`，mds-api 传递 2.0.26 会被就近选中）；`ConverterConfig` 补 `setDateFormat(null)`，避免 2.x 默认日期格式把 Date 从时间戳变字符串 |
 | 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容（仅移除无引用的 `ContextExecutor`/`ContextSupplier`）；测试代码引用了 cis-api 中不存在的 facade 方法（`queryFaceDetectInfoByUserNoAndDetectType` 等），pre-existing 与本次无关，打包用 `-Dmaven.test.skip=true` |
 | 5 | dam/cos | preview | `market/cos` | 2.0.66 | 否 |  | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-api`/`cos-service` 均生效 |
 | 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 否 |  | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（根 `<fastjson.version>` 统一为 2.0.66，mds-api 传递 2.0.26）；`hub-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
@@ -48,19 +48,19 @@
 
 | fastjson 版本 | 语法 / API | 使用应用 | 出现次数 | 备注 |
 |---|---|---|---|---|
-| 1.2.75/1.2.83 | `JSON.parseObject(String, Class)` / `(String, TypeReference)` | ams, brg, ccs, cis, cns, cos, css, fms, goa, goc, goh, gos, hover, hub, lcs, lps, mail-support, tds, trs, widek | 1186 | 主要反序列化入口；另有 2 处 `JSON.parseObject(String, Feature.OrderedField)`（css/cns）与 `JSON.parseObject(byte[], Class)` |
-| 1.2.75/1.2.83 | `JSON.parseArray(String, Class)` | ams, ccs, cis, cns, cos, css, goc, gos, hover, hub, lcs, lps, tds, widek | 112 | |
+| 1.2.75/1.2.83 | `JSON.parseObject(String, Class)` / `(String, TypeReference)` | ams, brg, ccs, cis, cns, cos, css, fms, goa, goc, goh, gos, hover, hub, lcs, lps, mail-support, tds, trs, widek | 1195 | 主要反序列化入口；另有 2 处 `JSON.parseObject(String, Feature.OrderedField)`（css/cns）与 `JSON.parseObject(byte[], Class)` |
+| 1.2.75/1.2.83 | `JSON.parseArray(String, Class)` | ams, ccs, cis, cns, cos, css, goc, gos, hover, hub, lcs, lps, tds, widek | 116 | |
 | 1.2.75/1.2.83 | `JSON.parse(String)`（无目标类型） | cis, css, gos, lps, trs, widek | 26 | 返回 `JSONObject`/`JSONArray`，不做 autoType |
-| 1.2.75/1.2.83 | `JSON.toJSONString(Object[, SerializerFeature...])` | ams, bds, brg, ccs, cis, cns, cos, css, fms, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 1845 | |
+| 1.2.75/1.2.83 | `JSON.toJSONString(Object[, SerializerFeature...])` | ams, bds, brg, ccs, cis, cns, cos, css, fms, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 1876 | |
 | 1.2.75/1.2.83 | `JSON.toJSONStringWithDateFormat(Object, String)` | lps | 1 | `BeanToMapUtil`，全仓无调用 |
 | 1.2.75/1.2.83 | `JSON.toJSONBytes` / `JSON.toJSON` | cns, cos, goa, lps, widek | 12 | |
-| 1.2.75/1.2.83 | `JSONObject.parseObject(String, Class)` / `(String, TypeReference)` | ams, brg, ccs, cis, cns, cos, css, goa, goc, goh, gos, hover, hub, lcs, lps, tds, widek | 654 | |
+| 1.2.75/1.2.83 | `JSONObject.parseObject(String, Class)` / `(String, TypeReference)` | ams, brg, ccs, cis, cns, cos, css, goa, goc, goh, gos, hover, hub, lcs, lps, tds, widek | 657 | |
 | 1.2.75/1.2.83 | `JSONObject.parseArray(String, Class)` | cos, hub, lcs, lps | 20 | |
 | 1.2.75/1.2.83 | `JSONObject.parse(String)` | goa, widek | 3 | |
 | 1.2.75/1.2.83 | `JSONArray.parseArray(String[, Class])` | hub, widek | 12 | |
 | 1.2.75/1.2.83 | `JSONArray.parseObject(String, Class)` | widek | 1 | |
 | 1.2.75/1.2.83 | `JSONObject.toJSON(Object)` | widek, cns | 4 | |
-| 1.2.75/1.2.83 | `JSONObject.toJSONString(Object)` | ams, ccs, cis, cns, cos, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 678 | 数量仅次于 `JSON.toJSONString` |
+| 1.2.75/1.2.83 | `JSONObject.toJSONString(Object)` | ams, ccs, cis, cns, cos, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 679 | 数量仅次于 `JSON.toJSONString` |
 | 1.2.75/1.2.83 | `JSONArray.toJSONString(Object)` | lcs, lps | 3 | |
 | 1.2.75/1.2.83 | `JSONObject.toJavaObject(Class)` | cis, gos, tds, widek | 6 | |
 | 1.2.75/1.2.83 | `new JSONObject()` / `new JSONObject(Map)` | ams, bds, brg, ccs, cis, cns, cos, css, goa, goc, goh, gos, hub, lcs, lps, tds, widek | 227 | |
@@ -105,7 +105,7 @@
 | 1.2.75/1.2.83 → 2.0.66 | `SerializerFeature.IgnoreNonFieldGetter`、`JSON.toJSONBytes`、`JSONObject.parseArray` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | |
 | 1.2.75/1.2.83 → 2.0.66 | `FastJsonHttpMessageConverter`（brg/goa 显式设 dateFormat，widek 未设） | 1.x `FastJsonConfig.getDateFormat()` 默认 `null` → Date 输出时间戳 | 2.x 默认 `yyyy-MM-dd HH:mm:ss` → Date 输出字符串 | **有差异（已修复）** | 实测 widek 配置：1.2.83 → `1795494896000`，2.0.66 → `"2026-11-24 12:34:56"`；widek 已补 `setDateFormat(null)`，修复后与 1.x 一致；brg/goa 显式设置 `yyyy-MM-dd HH:mm:ss`，两版一致 |
 | 2.0.50 → 2.0.66 | 上表 1.x 兼容包 API | 2.0.50 样例 23 行输出 | 与 2.0.66 逐字节一致 | 兼容 | cbg/chg/clg 仅抬版本，无代码改动 |
-| 2.0.48 → 2.0.66 | `com.alibaba.fastjson2.JSON`（goa `SignatureUtils`） | 2.0.48 | 2.0.66 | 兼容 | 同主版本小版本升级；`javap` 方法存在 |
+| 2.0.48 → 2.0.66 | `com.alibaba.fastjson2.JSON`（goa `SignatureUtils`） | 2.0.48 样例输出 | 与 2.0.66 逐字节一致 | 兼容 | `Sample3` 覆盖 `JSON`/`JSONObject`/`DateUtils`/`JSONField` |
 | 2.0.26/2.0.48 → 2.0.66 | `fastjson2.JSONObject.parseObject`、`annotation.JSONField`、`util.DateUtils.parseDate` | 2.0.26/2.0.48 样例输出 | 与 2.0.66 逐字节一致（含坏日期异常类型 `DateTimeParseException`） | 兼容 | hub/trs/clg/goa 使用；`DateUtils.parseDate` 各重载均验证 |
 | — | `ParserConfig` / `autoType` / `WriteClassName` / `JSONPath` | — | — | N/A | 24 个业务仓库均未使用（grep 命中为业务字段名或 JDK 类） |
 
@@ -113,7 +113,7 @@
 
 - `1.2.83` vs `1.2.75`：23 行输出完全一致。
 - `2.0.50` vs `2.0.66`：23 行输出完全一致。
-- `1.2.75`/`1.2.83` vs `2.0.66`：仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异（见上表），其余 22 行一致。
+- `1.2.75`/`1.2.83` vs `2.0.66`：基础 Sample（23 行）中仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异，其余 22 行一致；扩展样例另发现 `BigDecimal` 负指数、成环 `$ref` 两处表示差异（见上表）。
 - 扩展样例（`Sample2.java`）：`@JSONType(naming)`、`@JSONField(serialize=false/alternateNames/serializeUsing/deserializeUsing)`、`IgnoreNonFieldGetter`、`toJSONBytes`、`JSONObject.parseArray`，1.2.83 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample3.java`）：fastjson2 `DateUtils.parseDate`、`JSONObject.parseObject`、`annotation.JSONField`，2.0.26/2.0.48 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample4.java`）：`JSONObject.toJSONString`、`JSONArray.toJSONString`、`Feature.OrderedField` 键顺序，1.2.83 与 2.0.66 完全一致。
@@ -174,6 +174,8 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | hub, lps, hover, goc, mail-support, brg, trs | 未升级 | — | — | 通过 | fastjson 由直接声明/显式声明解决；`*-api` 保留 1.2.83（库模块，不进 boot jar） |
 
 > 依据：`unzip -l` 类清单 diff、`javap -classpath` 方法签名、`spring.factories` diff、`mvn -DskipTests clean compile` 结果。
+>
+> 注：`sole-web` 的旧位置 `io.kyoto.sole.web.utils.OkHttpAbsClientUtil` 在 1.0.21/1.0.22/1.0.26/1.0.27 的发布 jar 中都存在（打包残留），1.0.28 clean 构建后消失；新位置 `io.kyoto.sole.util.OkHttpAbsClientUtil` 从 1.0.27 起存在，业务代码实际使用的是新位置。
 
 ## 5. 备注
 
@@ -182,13 +184,12 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - `mvn -DskipTests clean compile`：24 个业务仓库全部通过（`sole/framework` 为 `mvn -DskipTests clean install`）。
 - `mvn -DskipTests clean package`：24 个业务仓库全部产出 boot jar；`BOOT-INF/lib` 仅含 `fastjson-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`fastjson2-2.0.66.jar`，无 1.2.x。
 - `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；8 个 `*-api` 库模块（hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
-- 6 个仓库的 `src/test` 存在与本次改动无关的 pre-existing 编译问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法），打包统一加 `-Dmaven.test.skip=true`：`ams`、`widek`、`cis`、`mail-support`、`ccs`、`goa`；main 代码编译均通过。
-  - `ccs` 额外因 `surefire` 配置写死 `<skipTests>false</skipTests>`，`-DskipTests` 不生效。
+- 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 行为差异 1：`lps` 的 `JSON.toJSONStringWithDateFormat` 与 `@JSONField(format)` 叠加场景，2.x 改为字段注解优先（1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`）；该方法**全仓无调用**，无实际影响。
 - 行为差异 2：`widek` 的 `FastJsonHttpMessageConverter` 未显式设 dateFormat，2.x 默认值由 `null` 变为 `yyyy-MM-dd HH:mm:ss`，Date 会从时间戳变字符串；已补 `setDateFormat(null)` 修复并实测一致。
 - 行为差异 3：`BigDecimal` 负指数字面量，1.x 输出 `1E-8`，2.x 输出 `0.00000001`，JSON 数值等价；字段顺序、枚举、时区均已验证一致。
 - 行为差异 4：对象图成环时循环引用路径 1.x 为 `..`、2.x 为 `$`（共享引用一致）；成环通常属异常数据，正常 DTO 不受影响。
-- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；`1.2.75`/`1.2.83` vs `2.0.66` 仅上述 1 行差异。
+- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；基础 Sample（23 行）中 `1.2.75`/`1.2.83` vs `2.0.66` 仅 `toJSONStringWithDateFormat` 1 行差异，扩展样例另发现 `BigDecimal` 负指数与成环 `$ref` 两处表示差异。
 
 ### 5.2 分支与 commit（仅本地，未 push、未提 MR）
 
@@ -220,6 +221,12 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | 24 | support/ics | —（不在范围） | — |
 | 25 | support/mail-support | `feature_261124_fastjson` | `bfbac453` |
 | 26 | support/trs | `feature_261124_fastjson` | `26c09bff` |
+
+### 5.2.1 分支后续提交说明
+
+- `sole/framework`、`goa` 的 `feature_261124_fastjson` 分支在上述 fastjson commit 之后，各新增了一个 log4j 安全提交（`a5d06f8f`、`502f71d4`），不属于本次 fastjson 升级；表中记录的是本次 fastjson commit，分支当前 HEAD 以 `git log` 为准。
+- `hub`、`goc` 当前工作区切到了 `feature_261118_juDuoDuo`（桔多多），其 `feature_261124_fastjson` 分支与 commit 仍保留。
+- `sole/framework` 的 log4j 提交在本地 `1.0.28` install 之后（改了 `pom.xml` 与 `sole-data-hadoop/pom.xml`）；如需业务侧拿到该改动，需重新 `mvn -DskipTests clean install`。
 
 ### 5.3 基线（改前）摘要
 
