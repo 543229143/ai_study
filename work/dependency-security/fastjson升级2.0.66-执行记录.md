@@ -37,7 +37,7 @@
 | 21 | support/goc | preview | `inner/goc` | 2.0.66 | 否 |  | 是 | 是 | `goc-service` 直接声明；`goc-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
 | 22 | support/goh | preview | `market/goh` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
 | 23 | support/gos | preview | `inner/gos` | 2.0.66 | 否 | 1.0.26-sole-RELEASE | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version`；sole 兼容性：兼容 |
-| 24 | support/ics | preview | `inner/ics` | 无 | 否 |  | N/A | N/A | 无需改动，不出分支 |
+| 24 | support/ics | preview | `inner/ics` | 1.2.83（传递，来自 `sole-core:2.0.0`；代码 0 处引用）+ fastjson2 2.0.65（`sole-api`/`sole-core:2.0.0`） | 否 |  | N/A | N/A | 不在本次范围，未出分支；如需消除 1.2.83，需改 sole 2.0.0 或 ics 显式覆盖 |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 否 |  | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66；`mail-support-api` 经 sole-api 1.0.21 仍为 1.2.83（库模块）；测试代码 pre-existing JDK 9+ API，打包用 `-Dmaven.test.skip=true` |
 | 26 | support/trs | preview | `market/trs` | 2.0.66 | 否 |  | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2`（根 `<fastjson.version>` 统一为 2.0.66）；`trs-api` 经 sole-api 仍为 1.2.83（库模块） |
 
@@ -63,11 +63,15 @@
 | 1.2.75/1.2.83 | `JSONObject.toJSONString(Object)` | ams, ccs, cis, cns, cos, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 679 | 数量仅次于 `JSON.toJSONString` |
 | 1.2.75/1.2.83 | `JSONArray.toJSONString(Object)` | lcs, lps | 3 | |
 | 1.2.75/1.2.83 | `JSONObject.toJavaObject(Class)` | cis, gos, tds, widek | 6 | |
+| 1.2.75/1.2.83 | `JSONArray.toJavaList(Class)` | cos, gos, hover, lps | 8 | hover 3 处为注释行 |
+| 1.2.75/1.2.83 | `JSONObject.fluentPutAll(JSONObject)` | ams, lcs | 3 | extention 合并回写 |
+| 1.2.75/1.2.83 | `JSONObject.getInnerMap()` | ams, lcs, goc | 3 | |
+| 1.2.75/1.2.83 | `JSONObject.getBigDecimal(String)` | lps | 7 | |
 | 1.2.75/1.2.83 | `new JSONObject()` / `new JSONObject(Map)` | ams, bds, brg, ccs, cis, cns, cos, css, goa, goc, goh, gos, hub, lcs, lps, tds, widek | 227 | |
 | 1.2.75/1.2.83 | `new JSONArray()` | gos, hub, widek | 4 | |
-| 1.2.75/1.2.83 | `ParameterizedTypeImpl` + `JSON.parseObject(String, Type)` | goa | 11 | 嵌套泛型类型构造 |
+| 1.2.75/1.2.83 | `ParameterizedTypeImpl` + `JSON.parseObject(String, Type)` | goa, goc | 65 | 嵌套泛型类型构造；goc 为 `new ParameterizedTypeImpl(new Type[]{responseClass}, null, responseClass)` |
 | 1.2.75/1.2.83 | `SimplePropertyPreFilter`（include/exclude） | hover, cns | 2 | 序列化字段过滤 |
-| 1.2.75/1.2.83 | 自定义 `ObjectSerializer` / `ObjectDeserializer`（`JSONSerializer`/`SerializeWriter`/`DefaultJSONParser`） | fms, cos | 8 | `UrlMaskSerializer`、`AmountDeserializer` |
+| 1.2.75/1.2.83 | 自定义 `ObjectSerializer` / `ObjectDeserializer`（`JSONSerializer`/`SerializeWriter`/`DefaultJSONParser`） | fms, cos, hub | 9 | `UrlMaskSerializer`、`AmountDeserializer`、`ChannelBizDataSerializer` |
 | 1.2.75/1.2.83 | `TypeReference<T>` | ams, brg, ccs, cis, cns, cos, css, fms, goa, goc, goh, gos, hub, lcs, lps, mail-support, tds, trs, widek | 574 | 泛型反序列化 |
 | 1.2.75/1.2.83 | `@JSONField(name/format)` | ams, brg, cos, css, fms, goa, goc, gos, hub, lcs, lps, tds, trs, widek | 3908 | goa 占 2638；另含 `serialize=false` 9 处、`alternateNames` 8 处、`serializeUsing`/`deserializeUsing` 7 处、`serialzeFeatures` 1 处 |
 | 1.2.75/1.2.83 | `@JSONType(naming = PropertyNamingStrategy.SnakeCase/CamelCase)` | gos | 14 | 字段命名策略 |
@@ -99,7 +103,10 @@
 | 1.2.75/1.2.83 → 2.0.66 | `JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject.parseObject(TypeReference)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample10/13` 覆盖静态变体与 `TypeReference(Type)` 构造 |
 | 1.2.75/1.2.83 → 2.0.66 | 共享引用 / 循环引用 | 共享引用 `$ref":"$.c1"`；成环时 `$ref":".."` | 共享引用一致；成环时 `$ref":"$"` | **差异（仅成环）** | `Sample11/12`：共享子对象一致；对象图成环时引用路径不同，且 `DisableCircularReferenceDetect` 下 1.x 抛 `StackOverflowError`、2.x 抛 `JSONException`；成环通常属异常数据 |
 | 1.2.75/1.2.83 → 2.0.66 | DTO 字段顺序 / 枚举 / 时区 | 字段按字母序；枚举按 `name()`；Date 格式按 JVM 默认时区 | 与 1.2.83 一致 | 兼容 | `Sample8`：声明顺序 z/a/m 输出仍为 a/id/m/z；普通枚举、重写 `toString()` 的枚举、`@JSONField(format)` 在 Asia/Shanghai 与 UTC 下均一致 |
-| 1.2.75/1.2.83 → 2.0.66 | `BigDecimal` 负指数字面量 | `1E-8`、`1E-20`（科学计数） | `0.00000001`、`0.00000000000000000001`（普通小数） | **有差异（表示层）** | JSON 数值语义等价（`Sample9` 验证 `1E+10`、`12.3400`、大整数、`1.0` 一致）；若下游做字符串比较/验签需回归 |
+| 1.2.75/1.2.83 → 2.0.66 | JSON 数字字面量解析与写回（`1E-8` / `0.00000001` / `0.24000000`） | `1E-8` → `BigDecimal`，写回 `1E-8`；`0.00000001` → `BigDecimal`，写回 `1E-8`；普通小数一致 | `1E-8` → `Double`，写回 `1.0E-8`；`0.00000001` → `BigDecimal`，写回 `0.00000001`；`0.24000000` 一致 | **有差异（类型+表示）** | `Sample14`：指数写法下 1.x 是 `BigDecimal`、2.x 是 `Double`；`getBigDecimal`/`getInnerMap`/`fluentPutAll` 继承该差异；普通小数（`1.23`/`0.24000000`/`2.50`）一致。两版 `JSON.DEFAULT_PARSER_FEATURE` 均为 989（含 `UseBigDecimal`），不是配置开关差异 |
+| 1.2.75/1.2.83 → 2.0.66 | `JSONArray.toJavaList(Class)`、`fluentPutAll` 合并普通小数、`JSONReader` 重复 key | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample14`：`toJavaList(Long.class)`、普通小数 `fluentPutAll`、重复 key `[a=1, a=2]` 均一致 |
+| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.getInnerMap`、`JSONObject.getBigDecimal` | 普通小数一致；`1E-8` 下 1.x `1E-8` | 普通小数一致；`1E-8` 下 2.x `1.0E-8` | **差异继承自数字解析** | 见上一条；业务金额/费率通常为普通小数，不触发 |
+| 1.2.75/1.2.83 → 2.0.66 | hub `ChannelBizDataSerializer`（超长字符串截断）、goc `ParameterizedTypeImpl(new Type[]{responseClass}, null, responseClass)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample14` 实际类验证；goc 构造方式解析结果一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `@JSONType(naming = SnakeCase/CamelCase)`（gos 14 个类） | 样例输出 `{"id_card_no":...}` | 与 1.2.83 逐字节一致 | 兼容 | 字段命名策略一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `@JSONField(serialize=false / alternateNames / serializeUsing / deserializeUsing)`（fms/gos/goa） | 样例：secret 不输出、`old_name` 可反序列化、自定义 Serializer/Deserializer 生效 | 与 1.2.83 逐字节一致 | 兼容 | 自定义 `ObjectSerializer`/`ObjectDeserializer` 在 2.x 兼容层生效 |
 | 1.2.75/1.2.83 → 2.0.66 | `SerializerFeature.IgnoreNonFieldGetter`、`JSON.toJSONBytes`、`JSONObject.parseArray` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | |
@@ -113,12 +120,13 @@
 
 - `1.2.83` vs `1.2.75`：23 行输出完全一致。
 - `2.0.50` vs `2.0.66`：23 行输出完全一致。
-- `1.2.75`/`1.2.83` vs `2.0.66`：基础 Sample（23 行）中仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异，其余 22 行一致；扩展样例另发现 `BigDecimal` 负指数、成环 `$ref` 两处表示差异（见上表）。
+- `1.2.75`/`1.2.83` vs `2.0.66`：基础 Sample（23 行）中仅 `toJSONStringWithDateFormat` + `@JSONField(format)` 叠加场景 1 行差异，其余 22 行一致；扩展样例另发现数字解析/写回差异（`1E-8` 类型变化）与成环 `$ref` 差异（见上表）。
 - 扩展样例（`Sample2.java`）：`@JSONType(naming)`、`@JSONField(serialize=false/alternateNames/serializeUsing/deserializeUsing)`、`IgnoreNonFieldGetter`、`toJSONBytes`、`JSONObject.parseArray`，1.2.83 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample3.java`）：fastjson2 `DateUtils.parseDate`、`JSONObject.parseObject`、`annotation.JSONField`，2.0.26/2.0.48 与 2.0.66 输出完全一致。
 - 扩展样例（`Sample4.java`）：`JSONObject.toJSONString`、`JSONArray.toJSONString`、`Feature.OrderedField` 键顺序，1.2.83 与 2.0.66 完全一致。
 - 扩展样例（`Sample5/Sample6.java`）：`@JSONField(serialzeFeatures=...)`、`ParameterizedTypeImpl` 嵌套泛型、`SimplePropertyPreFilter` include/exclude，1.2.83 与 2.0.66 完全一致。
-- 扩展样例（`Sample8/Sample9.java`）：字段顺序、枚举（含 `toString()` 重写）、时区、`BigDecimal` 大小数，除 `BigDecimal` 负指数字面量表示外均一致；该差异数值等价。
+- 扩展样例（`Sample8/Sample9.java`）：字段顺序、枚举（含 `toString()` 重写）、时区一致；`BigDecimal` 正常值/大整数/scale 一致，指数写法的类型/表示差异见 `Sample14`。
+- 扩展样例（`Sample14.java`）：`1E-8`/`0.00000001`/`0.24000000` 解析与写回、`toJavaList(Long.class)`、`fluentPutAll`、`getInnerMap`、`getBigDecimal`、`JSONReader` 重复 key、hub `ChannelBizDataSerializer`、goc 风格 `ParameterizedTypeImpl`；除数字类型/表示差异外均一致。
 - 扩展样例（`Sample10/Sample13.java`）：`JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject/JSON.parseObject(TypeReference)`，两版一致。
 - 实际自定义序列化器验证（`FmsCheck.java`/`CosCheck.java`）：fms `UrlMaskSerializer`（String/Map/List/null 四个分支）、cos `AmountDeserializer`（`parser.parseObject(String.class)`），两版输出一致。
 - 扩展样例（`Sample11/Sample12.java`）：共享引用 `$ref` 一致；仅对象图成环时 `$ref` 路径由 `..` 变 `$`，属异常数据场景。
@@ -187,9 +195,10 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 行为差异 1：`lps` 的 `JSON.toJSONStringWithDateFormat` 与 `@JSONField(format)` 叠加场景，2.x 改为字段注解优先（1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`）；该方法**全仓无调用**，无实际影响。
 - 行为差异 2：`widek` 的 `FastJsonHttpMessageConverter` 未显式设 dateFormat，2.x 默认值由 `null` 变为 `yyyy-MM-dd HH:mm:ss`，Date 会从时间戳变字符串；已补 `setDateFormat(null)` 修复并实测一致。
-- 行为差异 3：`BigDecimal` 负指数字面量，1.x 输出 `1E-8`，2.x 输出 `0.00000001`，JSON 数值等价；字段顺序、枚举、时区均已验证一致。
+- 行为差异 3（数字解析/写回）：JSON 中 `1E-8`，1.x 解析为 `BigDecimal`、写回 `1E-8`；2.x 解析为 `Double`、写回 `1.0E-8`。`0.00000001` 两边都是 `BigDecimal`，写回分别为 `1E-8` / `0.00000001`；`0.24000000` 等普通小数一致。`getBigDecimal`/`getInnerMap`/`fluentPutAll` 会继承该差异。
+- 风险提示：`JSONObject.get("x")` 在指数写法下 1.x 返回 `BigDecimal`、2.x 返回 `Double`；已 grep 无 `(BigDecimal) get(...)` 强转，lcs/tds/hover/widek 的 `instanceof BigDecimal` 分支有 `Number` 兜底，但 lcs 的相等比较对 `Double` 与 `BigDecimal` 可能判为不等，需关注指数写法的数据。
 - 行为差异 4：对象图成环时循环引用路径 1.x 为 `..`、2.x 为 `$`（共享引用一致）；成环通常属异常数据，正常 DTO 不受影响。
-- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；基础 Sample（23 行）中 `1.2.75`/`1.2.83` vs `2.0.66` 仅 `toJSONStringWithDateFormat` 1 行差异，扩展样例另发现 `BigDecimal` 负指数与成环 `$ref` 两处表示差异。
+- 样例验证：`1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66` 输出完全一致；基础 Sample（23 行）中 `1.2.75`/`1.2.83` vs `2.0.66` 仅 `toJSONStringWithDateFormat` 1 行差异，扩展样例另发现数字解析/写回差异（`1E-8` 类型变化）与成环 `$ref` 差异。
 
 ### 5.2 分支与 commit（仅本地，未 push、未提 MR）
 
@@ -201,7 +210,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | 4 | dam/cis | `feature_261124_fastjson` | `71d1c284` |
 | 5 | dam/cos | `feature_261124_fastjson` | `78bafdd3` |
 | 6 | dam/hub | `feature_261124_fastjson` | `9bc74ded` |
-| 7 | dam/lps | `feature_261124_fastjson` | `2895ba4f` |
+| 7 | dam/lps | `feature_261124_fastjson` | `a4dfc682` |
 | 8 | dam/tds | `feature_261124_fastjson` | `cd72cf74` |
 | 9 | dap/bds | `feature_261124_fastjson` | `aebb0cd5` |
 | 10 | dap/hover | `feature_261124_fastjson` | `c08d6bef` |
@@ -225,12 +234,14 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 ### 5.2.1 分支后续提交说明
 
 - `sole/framework`、`goa` 的 `feature_261124_fastjson` 分支在上述 fastjson commit 之后，各新增了一个 log4j 安全提交（`a5d06f8f`、`502f71d4`），不属于本次 fastjson 升级；表中记录的是本次 fastjson commit，分支当前 HEAD 以 `git log` 为准。
+- `lps` 的 fastjson commit 已 rebase 到最新 `preview`（`a4dfc682`），已重新跑 `dependency:tree` 与 `clean package`，结果不变（service 2.0.66，`lps-api` 1.2.83）。
 - `hub`、`goc` 当前工作区切到了 `feature_261118_juDuoDuo`（桔多多），其 `feature_261124_fastjson` 分支与 commit 仍保留。
 - `sole/framework` 的 log4j 提交在本地 `1.0.28` install 之后（改了 `pom.xml` 与 `sole-data-hadoop/pom.xml`）；如需业务侧拿到该改动，需重新 `mvn -DskipTests clean install`。
 
 ### 5.3 基线（改前）摘要
 
 - 21 个仓库基线生效 `com.alibaba:fastjson:1.2.83`（其中 `ams`/`lcs` 等来自 sole-api；`fms` 的 1.2.75 声明已注释，实际也来自 sole-api），`mail-support` 为直接声明 `1.2.75`。
+- `ics` 不在 24 个改造仓库内，实际 classpath 仍有 `com.alibaba:fastjson:1.2.83`（`sole-core:2.0.0` 传递）与 `fastjson2:2.0.65`（`sole-api`/`sole-core:2.0.0` 传递），代码 0 处引用；本次未改。
 - `cbg`、`chg`、`clg` 基线为 `2.0.50`（直接声明）。
 - `widek`、`hub`、`lps`、`brg`、`trs` 同时被 `mds-api` 带入 `fastjson2:2.0.26`（就近选中，会盖掉兼容包传递的 2.0.66），本次已用显式 `fastjson2:2.0.66` 锁定。
 - `goa` 直接声明 `fastjson2:2.0.48`，本次同步升到 `2.0.66`。
@@ -239,7 +250,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 ### 5.4 其他
 
 - `sole/framework` 升 `1.0.28-sole-RELEASE` 后已 `mvn -DskipTests clean install` 到本地仓库（`~/.m2/xr-repository-public`），业务侧才能解析到新版本。
-- `ics` 不在本次改动范围。
+- `ics` 不在本次改动范围（实际 classpath 仍有 1.2.83 / fastjson2 2.0.65，代码 0 引用）。
 - 7 个仓库的 `stash@{0}` 保留未恢复：`ams`、`lcs`、`widek`、`lps`、`css`、`fms`、`goa`（名称均为 `pre_fastjson_261124`），确认后可 `git stash pop`。
 - `market/cos` 的 `.gitignore` 中 `target` 规则带前导空格，构建产物显示为 untracked，未提交。
 - 8 个 `*-api` 模块仍有 1.2.83 传递（hub/lps/tds/hover/goc/mail-support/brg/trs），属库模块的依赖树观感问题；如需彻底清零，再升这 8 个仓库的 sole 并适配 tds 泛型。
