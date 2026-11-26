@@ -55,7 +55,7 @@
 - [x] 9. `mvn -DskipTests clean compile` 通过
 - [x] 10. `mvn -DskipTests package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
 - [x] 11. 回填执行记录：`fastjson版本`（改为 2.0.66）、`是否 stash`（实际是否 stash 及 stash 名称）、`是否升级sole版本`（需升级的填原版本号，否则留空）、`是否兼容`、`是否修改完毕且编译通过`、`其它说明`
-- [x] 12. 汇总分支与 commit（**不推送远程、不提 MR**）
+- [x] 12. 汇总分支与 commit；按后续指示已 push 到 `origin/feature_261124_fastjson`（仍未提 MR）
 
 ## 6. 需求清单
 
