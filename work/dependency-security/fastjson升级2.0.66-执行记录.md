@@ -324,7 +324,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - `cis`：使用本地 `io.kyoto.pillar.cis.utils.ResponseUtils`（只有 `success(T)`，没有 `success(String)`），旧字节码调用的是 `success(Object)`，本来就是写 `data`，**不受影响**。
 - `goh`：无该调用；cns `MesRunRequestHelper` 使用本地 `io.kyoto.support.cns.utils.ResponseUtils`，同样不受影响。
 - `ams`/`lcs`/`goa`（1.0.27 起已无该重载）、`ccs`/`gos`（1.0.26 起已无）不受影响。
-- 备注：修复提交只在 `feature_261124_fastjson` 分支，`dev` 尚未重新合并。
+- 备注：cns `0f2f3619`、css `20df6aaa` 已 push 到 `origin/feature_261124_fastjson`；`dev` 尚未重新合并。
 - 结论：属于真实语义变化；若原意是文案，应改用 `successMsg`；若原意是业务数据，需确认客户端读取 `data`。待确认后再改。
 
 ### 6.3 sole 1.0.22/1.0.26 → 1.0.28 其它改动核对

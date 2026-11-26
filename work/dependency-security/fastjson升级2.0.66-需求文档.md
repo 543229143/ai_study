@@ -87,3 +87,66 @@
 | 24 | support/ics | preview | `inner/ics` |
 | 25 | support/mail-support | preview | `inner/mail-support` |
 | 26 | support/trs | preview | `market/trs` |
+
+## 7. 升级 sole 的坑与兼容性检查
+
+> 背景：本次通过升 `sole.version` 解决 fastjson 传递，实际遇到「编译通过 ≠ 兼容」。以下坑和检查方法需在后续升 sole 时执行。
+
+### 7.1 已知坑（本次实际遇到）
+
+| # | 版本跨度 | 坑 | 现象 | 处理 |
+|---|---|---|---|---|
+| 1 | 1.0.22 → 1.0.26+ | `ResponseUtils.success(String)` 被移除 | 1.0.22 该重载写 `msg`；1.0.26 起只剩 `success(T)`，同一行源码自动改绑，编译通过但字符串从 `msg` 变 `data` | 文案场景改 `successMsg(...)`；数据场景确认调用方读 `data` |
+| 2 | 1.0.22 → 1.0.28 | `CallableTask<T>` 由 raw `Callable` 收紧为 `Callable<T>` | `Collection<Callable<OtherType>>` 编译失败（tds 2 处） | 修正泛型声明；不改代码则不要升 sole |
+| 3 | 1.0.22 → 1.0.27+ | `OkHttpAbsClientUtil` 从 `sole-web` 移到 `sole-core` | 旧 import `io.kyoto.sole.web.utils.OkHttpAbsClientUtil` 编译失败；旧位置 class 在 1.0.21~1.0.27 发布 jar 中是打包残留 | 改用 `io.kyoto.sole.util.OkHttpAbsClientUtil` |
+| 4 | 1.0.22 → 1.0.28 | 移除 `ContextExecutor`/`ContextSupplier`、`ImageCompressionUtil.compressToTargetSizeFile`/`main`、`sole-mq QueueCreator.declareAndBindQueue*` | 编译期直接报错或运行期缺类 | 先 grep 引用；本次 7 个仓库均为 0 引用 |
+| 5 | 1.0.22 → 1.0.28 | 依赖变化：sole-core 移除 `apm-toolkit-trace`，新增 `thumbnailator:0.4.20`；新增 `sole-data-mybatis-plus` 模块；log4j 2.17.2；fastjson 2.0.66 | boot jar 可能多/少 jar，或出现版本冲突 | 对比 boot jar `BOOT-INF/lib`；业务自己管理 log4j/thumbnailator 版本时以业务为准 |
+| 6 | 1.0.22 → 1.0.28 | 框架内部行为变化（不改业务返回值） | `AbstractFacadeAspect` 反射取 `userNo` 写 MDC/上下文；`ProviderContextFilter` 清理 alarm flag；`AlarmLogUtil` 新增 Nacos `alarm.suppress.module.values`；`SoleTaskDecorator` 上下文修复；`ThreadPoolImpl` 改 `@Lazy`；`LogLevelNacosListener` 冷启动拉日志级别；`RedisLockServiceImpl` 新增重试重载（原 3 参行为不变） | 编译/打包之外，做一次启动 + 关键链路冒烟；关注日志/告警/上下文 |
+
+### 7.2 兼容性检查方法（按版本差异，不只编译）
+
+1. **定位版本提交**：
+   ```bash
+   git log --all --oneline --grep "sole-RELEASE"
+   # 例：1.0.22=72c521b，1.0.26=0637970，1.0.27=8f50e4a
+   ```
+2. **源码 diff**：
+   ```bash
+   git diff <old>..<new> -- '*/src/main/java/**/*.java'
+   git diff --numstat <old>..<new> -- '*/src/main/java/**/*.java'
+   ```
+   重点看**已有方法 body 的变化**，不要只看新增类。
+3. **类/方法/字段 diff**：
+   ```bash
+   unzip -l old.jar | awk '{print $4}' | grep '.class$' | sort > /tmp/old.txt
+   unzip -l new.jar | awk '{print $4}' | grep '.class$' | sort > /tmp/new.txt
+   diff /tmp/old.txt /tmp/new.txt
+
+   javap -protected -classpath old.jar <类名> > /tmp/o.txt
+   javap -protected -classpath new.jar <类名> > /tmp/n.txt
+   diff /tmp/o.txt /tmp/n.txt
+   ```
+   **同名重载被删**（如 `success(String)`）必须单独标记：这是编译器不会报错的高危项。
+4. **调用点核对（关键）**：
+   - 先 grep 方法名；
+   - 对同名重载，不能靠源码类型猜：在**旧版本分支**上编译，`javap -c -l -p` 扫实际 invoke 的签名，定位“项目/行号/类名/方法”。
+   ```bash
+   # 旧版本编译后，扫实际调用 ResponseUtils.success(String)
+   javap -c -l -p -classpath target/classes <类名> | grep "ResponseUtils.success:(Ljava/lang/String;)"
+   ```
+   本次 cns 5 处、css 4 处、fms 1 处就是这样定位的；`cis` 虽源码有 `success("Y")`，但调用的是本地包装类，字节码显示 `success(Object)`，实际不受影响。
+5. **资源/配置 diff**：
+   ```bash
+   git diff <old>..<new> -- '*/src/main/resources/META-INF/**'
+   ```
+   核对 `spring.factories`、Dubbo filter、`@ConfigurationProperties` 键和默认值。
+6. **POM/依赖 diff**：
+   ```bash
+   git diff <old>..<new> -- '*/pom.xml'
+   ```
+   新增依赖是否进 boot jar、是否和业务版本冲突；移除依赖是否被业务代码间接使用。
+7. **验证层级**：
+   - `mvn -DskipTests clean compile`：只证明签名存在；
+   - `mvn -DskipTests -Dmaven.test.skip=true clean package` + 检查 `BOOT-INF/lib`：证明依赖收敛；
+   - **启动应用 + 关键链路冒烟**：覆盖行为变化（日志/告警/上下文/线程池）。
+   - 结论必须写清「编译通过 + 行为未验证」≠「兼容」。
