@@ -365,19 +365,58 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 
 | 结果 | 服务 |
 |---|---|
-| 成功（22 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs |
+| 成功（24 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs、css、gos |
 | 成功（task） | `task-cos-service`、`task-lps-service`（随主服务镜像部署） |
-| 失败（重试 1 次仍失败） | `css-service`（CI 构建异常）、`gos-service`（CD 部署超时）、`gos-web`（CD 部署超时） |
+| 未部署 | `gos-web`（按要求跳过） |
 
 失败详情：
 
-- `css-service`：前两次 CI 构建「构建异常」；第三次 CI 通过，最终卡在 CD 部署超时（镜像 `xr-css-service:dev-323`）。本地 `mvn -DskipTests clean package` 通过；全量 `mvn clean package` 失败 4 个测试（762 个中），均为 `Failed to load ApplicationContext`，根因 `Failed to determine a suitable driver class`（本地无 datasource 配置），属测试环境问题。CI 第三次能过，说明 CI 侧已不阻塞。
-- `gos-service`：CI 构建成功，镜像 `xr-gos-service:dev-558`；CD 连续三次超时。
-- `gos-web`：首轮 CI 成功、CD 超时；按指示未再重试。
-- 结论：剩余失败均为 **CD 部署超时**，镜像已生成；下一步看 ETTI CD 日志/容器事件（资源、健康检查、发布超时），不建议继续自动重试。
+- `css-service`：前两次 CI 构建「构建异常」；补充 Nacos 配置修复（`6a7ed2e`）后，CI 通过、CD 成功，最终镜像 `xr-css-service:dev-324`。
+- `gos-service`：前期 CD 多次超时；重新构建后 CI + CD 成功，最终镜像 `xr-gos-service:dev-559`。
+- `gos-web`：首轮 CD 超时；按要求不再处理。
+- 结论：24 个业务仓库的主服务全部部署成功（含 2 个 task 子服务）；`gos-web` 未部署。
 
 部署脚本与日志：
 
 - `logs/deploy_dev.sh`、`logs/dev_deploy_progress.log`
 - `logs/dev_deploy_<service>.log`
 - `logs/deploy_dev_retry.sh`、`logs/dev_deploy_retry_<service>.log`
+
+## 8. 改为不升级 sole 的落地方式（2026-11-27，5 个仓库）
+
+> 范围：cis、cns、css、fms、goh。分支：`feature_261124_fastjson`（本地已提交，未 push）。
+> 背景：这 5 个仓库原 sole 均为 `1.0.22-sole-RELEASE`，此前通过升 sole 1.0.28 传递 fastjson 2.0.66；现改为 sole 保持 1.0.22，由 service 模块显式声明 fastjson。
+
+**改法**
+
+| 项 | 内容 |
+|---|---|
+| `sole.version` | `1.0.28-sole-RELEASE` → `1.0.22-sole-RELEASE`（回到升级前） |
+| service pom | 显式新增 `com.alibaba:fastjson:2.0.66` |
+| 代码 | cns 5 处、css 4 处、fms 1 处 `ResponseUtils.successMsg(...)` 回退为 `success(...)`（1.0.22 无 `successMsg`；`success(String)` 与 1.0.28 `successMsg(String)` 语义一致） |
+| 未改动 | cis、goh 无代码改动；css 的 `application.properties` nacos 配置修复已回退（随本次 amend，分支净 diff 无配置变化） |
+
+**验证**
+
+- `mvn -B -Dmaven.test.skip=true clean package`：5 个仓库全部通过。
+- boot jar `BOOT-INF/lib`：均为 `fastjson-2.0.66.jar`、`fastjson2-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`sole-api/core-1.0.22-sole-RELEASE.jar`；无 `fastjson-1.2.83.jar`。
+- 净 diff（相对 fastjson 改造前）：cis/cns/css/fms/goh 均仅 service pom +7 行，无 `application.properties`/yml 变化。
+- 运行时样例 `logs/fastjson-sample/Sole022FastjsonCheck.java`（fastjson 2.0.66 + sole 1.0.22）：1.x API 序列化/反序列化、`JSONField`、`WriteMapNullValue`、`ResponseUtils.success(...)` 均正常。
+
+**本地提交**
+
+| 仓库 | commit |
+|---|---|
+| cis | `b3c66ab8` |
+| cns | `b68cbbc5` |
+| css | `18e2039` |
+| fms | `325bec3` |
+| goh | `644184d` |
+
+**状态**
+
+- 2026-11-27：5 个 feature 分支已 push 到 `origin/feature_261124_fastjson`。
+- 5 个仓库本地 `dev` 已合入 feature（`cis 2f7bed81`、`cns e79d7508`、`css d0535926`、`fms d77312ab`、`goh 95a2c3a6`），**未 push**；`origin/dev` 仍是旧方案（sole 1.0.28）。
+- 合并冲突规则：`sole.version`/fastjson 取 feature（1.0.22、2.0.66），其它版本取 dev（`*-dev-SNAPSHOT`）。
+- css 本地 `dev` 合并前先 fast-forward 到 `origin/dev`（`8b82973e`）；合并后 `application.properties` 的 `nacos.cofig.group-id` 两行已移除。
+- 下一步：本地 dev 构建验证后，再决定是否 push 并触发 ETTI dev 部署。
