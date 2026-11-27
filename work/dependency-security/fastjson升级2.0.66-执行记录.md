@@ -9,7 +9,7 @@
 
 > 下表为 2026-11-24 在 `feature_261124_fastjson` 分支上的实际执行结果；所有 `dependency:tree` / `compile` / `package` 均在该分支执行（执行前 `git branch --show-current` 已核对）。
 > 「是否 stash」= 建新分支前工作区是否有未提交改动，stash 名统一为 `pre_fastjson_261124`（`stash@{0}`）。
-> 「是否升级sole版本」= 实际升级时填**升级前的 sole 版本号**；未升级留空。
+> 「是否升级sole版本」= 升级时填**升级前的 sole 版本号**；未升级填「否（保持 x.x.x）」。
 > 「是否兼容」= fastjson 兼容性结论，详见 §3。
 
 | # | 项目 | 远程分支 | 本地路径 | fastjson版本 | 是否 stash | 是否升级sole版本 | 是否兼容 | 是否修改完毕且编译通过 | 其它说明 |
@@ -17,7 +17,7 @@
 | 1 | acc/ams | preview | `inner/ams` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api 传递；删除未使用的 `fastjson.version` 属性；sole 兼容性：兼容（1.0.27→1.0.28 仅移除无引用的 sole-web `OkHttpAbsClientUtil`） |
 | 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
 | 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是（已修复 dateFormat 差异） | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（复用根 `<fastjson.version>`，mds-api 传递 2.0.26 会被就近选中）；`ConverterConfig` 补 `setDateFormat(null)`，避免 2.x 默认日期格式把 Date 从时间戳变字符串 |
-| 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容（仅移除无引用的 `ContextExecutor`/`ContextSupplier`）；测试代码引用了 cis-api 中不存在的 facade 方法（`queryFaceDetectInfoByUserNoAndDetectType` 等），pre-existing 与本次无关，打包用 `-Dmaven.test.skip=true` |
+| 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 否 | 否（保持 1.0.22） | 是 | 是 | `cis-service` 显式声明 fastjson；测试代码引用了 cis-api 中不存在的 facade 方法（pre-existing，打包用 `-Dmaven.test.skip=true`） |
 | 5 | dam/cos | preview | `market/cos` | 2.0.66 | 否 |  | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-api`/`cos-service` 均生效 |
 | 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 否 |  | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（根 `<fastjson.version>` 统一为 2.0.66，mds-api 传递 2.0.26）；`hub-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
 | 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 是（1 个文件，`stash@{0}`） |  | 是（1 项输出差异，但方法无调用） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（根 `<fastjson.version>` 统一为 2.0.66，mds-api 2.0.26）；`lps-api` 仍为 1.2.83（库模块）；`BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` 存在日期格式差异，但**全仓无调用**，实际无影响 |
@@ -30,12 +30,12 @@
 | 14 | support/ccs | preview | `inner/ccs` | 2.0.66 | 否 | 1.0.26-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容；surefire 配置强制 `skipTests=false`，打包用 `-Dmaven.test.skip=true` |
 | 15 | support/chg | preview | `inner/chg` | 2.0.66 | 否 |  | 是 | 是 | 属性 2.0.50→2.0.66 |
 | 16 | support/clg | preview | `inner/clg` | 2.0.66 | 否 |  | 是 | 是 | 属性 2.0.50→2.0.66；含 fastjson2 API，2.0.50→2.0.66 样例输出一致 |
-| 17 | support/cns | preview | `market/cns` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
-| 18 | support/css | preview | `inner/css` | 2.0.66 | 是（1 个文件，`stash@{0}`） | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
-| 19 | support/fms | preview | `inner/fms` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.22-sole-RELEASE | 是（需适配） | 是 | 原 1.2.75 声明已注释，实际经 sole-api；sole 1.0.28 移除 `ResponseUtils.success(String)`，已改 `successMsg(String)`（两版字节码一致） |
+| 17 | support/cns | preview | `market/cns` | 2.0.66 | 否 | 否（保持 1.0.22） | 是 | 是 | `cns-service` 显式声明 fastjson；`success(String)` 语义不变 |
+| 18 | support/css | preview | `inner/css` | 2.0.66 | 是（1 个文件，`stash@{0}`） | 否（保持 1.0.22） | 是 | 是 | `css-service` 显式声明 fastjson；`success(String)` 语义不变；无配置变更 |
+| 19 | support/fms | preview | `inner/fms` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 否（保持 1.0.22） | 是 | 是 | 原 1.2.75 声明已注释；`fms-service` 显式声明 fastjson；`success(String)` 语义不变 |
 | 20 | support/goa | preview | `inner/goa` | 2.0.66 | 是（2 个文件，`stash@{0}`） | 1.0.27-sole-RELEASE | 是（需适配） | 是 | 仅经 sole-api + 直接 `fastjson2:2.0.48`→2.0.66；`JSONReader.close()` 在 2.x 抛 IOException，`GrayConfigParser` 已加 `closeQuietly`；sole 兼容性：兼容 |
 | 21 | support/goc | preview | `inner/goc` | 2.0.66 | 否 |  | 是 | 是 | `goc-service` 直接声明；`goc-api` 经 sole-api 仍为 1.2.83（库模块，不进 boot jar） |
-| 22 | support/goh | preview | `market/goh` | 2.0.66 | 否 | 1.0.22-sole-RELEASE | 是 | 是 | 仅经 sole-api；sole 兼容性：兼容 |
+| 22 | support/goh | preview | `market/goh` | 2.0.66 | 否 | 否（保持 1.0.22） | 是 | 是 | `goh-service` 显式声明 fastjson |
 | 23 | support/gos | preview | `inner/gos` | 2.0.66 | 否 | 1.0.26-sole-RELEASE | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version`；sole 兼容性：兼容 |
 | 24 | support/ics | preview | `inner/ics` | 1.2.83（传递，来自 `sole-core:2.0.0`；代码 0 处引用）+ fastjson2 2.0.65（`sole-api`/`sole-core:2.0.0`） | 否 |  | N/A | N/A | 不在本次范围，未出分支；如需消除 1.2.83，需改 sole 2.0.0 或 ics 显式覆盖 |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 否 |  | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66；`mail-support-api` 经 sole-api 1.0.21 仍为 1.2.83（库模块）；测试代码 pre-existing JDK 9+ API，打包用 `-Dmaven.test.skip=true` |
@@ -135,56 +135,16 @@
 - 编译层：24 个业务仓库 + `sole/framework` 的所有 service/boot 模块生效版本均为 `2.0.66`（8 个 `*-api` 库模块的 1.2.83 见 §5.4）；`mvn -DskipTests clean package` 结果见 §1。
 - **仍未覆盖**：具体业务 DTO 的逐类回归（每个 DTO 的实际注解组合、复杂嵌套泛型、非 String key 的 Map、自定义序列化/校验叠加等）；字段顺序、枚举、时区、Date/BigDecimal/Long/null 等通用场景已由 `Sample8/Sample9`、`ConverterCheck` 覆盖。
 
-## 4. sole 兼容性核对提示（给执行者）
+## 4. sole 升级兼容性结论（仅 ≥ 1.0.25）
 
-> 目标：判断业务仓库从当前 sole 版本升到 `1.0.28-sole-RELEASE` 是否兼容。跨度大的（1.0.21/1.0.22 → 1.0.28）优先做。
+| 仓库 | 跨度 | 结论 | 依据 |
+|---|---|---|---|
+| ams、lcs、goa | 1.0.27 → 1.0.28 | 兼容 | 仅移除无引用的 `OkHttpAbsClientUtil`；goa 另有 `JSONReader.close()` 适配 |
+| ccs、gos | 1.0.26 → 1.0.28 | 兼容 | 移除测试类和旧位置残留类，业务无引用 |
 
-**可用材料**
-
-- sole 源码：`/Users/zhaoxin/code/sole/framework`（含 `changelog/` 目录）
-- 本地仓库：`~/.m2/xr-repository-public/io/kyoto/sole-*/<原版本>/` 与 `/1.0.28-sole-RELEASE/`（install 后才存在）
-- 业务仓库源码与 `application*.yml` / `bootstrap*.yml`
-
-**执行步骤**
-
-1. 读 `changelog/` 中落在 `(原版本, 1.0.28]` 区间的条目，摘出：破坏性变更、依赖升级、配置项增删改、默认值变化。
-2. 对比公共 API：导出两版 jar 的类清单并 diff；对业务代码里 `import io.kyoto.*` 用到的每个类，用 `javap -classpath <jar> <类名>` 核对类/方法/字段是否仍存在、签名是否变化。
-3. 对比自动配置：核对两版 `META-INF/spring.factories`（或 `AutoConfiguration.imports`）中的类差异，确认业务依赖的 bean 未消失；再核对业务 yml 里用到的 `sole.*` 配置键在新版是否仍被读取（搜 `@ConfigurationProperties` / `@Value`）。
-4. 核对行为变化：changelog 标注的默认值、条件装配、线程池/超时/重试等默认参数变化，逐条判断业务是否受影响。
-5. 给结论：`兼容` / `有风险（列出影响点）` / `不兼容（列出缺失 API 或配置）`，每条结论必须附证据（类名+方法签名、配置键、changelog 条目）。
-
-**约束**
-
-- 没有证据不下结论；无法确认的标「待人工确认」。
-- 不为适配 sole 擅自改业务代码，除非需求明确要求。
-- 结果回填到执行记录该项目的「其它说明」，格式：`sole 兼容性：兼容|有风险|不兼容；依据：...`
-
-**常用命令**
-
-```bash
-# 类清单对比
-unzip -l ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEASE/sole-api-1.0.28-sole-RELEASE.jar | awk '{print $4}' | sort > /tmp/new.txt
-unzip -l ~/.m2/xr-repository-public/io/kyoto/sole-api/<原版本>/sole-api-<原版本>.jar | awk '{print $4}' | sort > /tmp/old.txt
-diff /tmp/old.txt /tmp/new.txt
-
-# 单个类/方法签名
-javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEASE/sole-api-1.0.28-sole-RELEASE.jar io.kyoto.xxx.Yyy
-```
-
-**核对结果（2026-11-24）**
-
-| 仓库 | sole 版本跨度 | 类清单差异 | spring.factories / 配置键 | 编译 | 结论 |
-|---|---|---|---|---|---|
-| ams, lcs, goa | 1.0.27 → 1.0.28 | 仅移除 `sole-web` 的 `io.kyoto.sole.web.utils.OkHttpAbsClientUtil`（全仓无引用） | 无差异 | 通过 | 兼容；goa 另有 fastjson `JSONReader.close()` 适配 |
-| ccs, gos | 1.0.26 → 1.0.28 | 移除 `io.kyoto.sole.log.mask.Test`（测试类）与上述 `OkHttpAbsClientUtil` | 无差异 | 通过 | 兼容 |
-| cis, cns, css, goh | 1.0.22 → 1.0.28 | 移除 `sole-core` 的 `ContextExecutor`/`ContextSupplier`（全仓无引用），新增 4 个类 | 无差异 | 通过 | 兼容 |
-| fms | 1.0.22 → 1.0.28 | 同上；`ResponseUtils.success(String)` 改名为 `successMsg(String)`（字节码一致） | 无差异 | 通过（1 处调用改名） | 兼容，需改 1 处业务调用 |
-| tds | 未升级 | 若后续升 1.0.28：`CallableTask<T>` 由 raw `Callable` 改为 `Callable<T>`（泛型收紧） | 无差异 | 通过（当前 sole 1.0.22） | 有风险：升 1.0.28 会导致 2 处 `Collection<Callable<...>>` 编译失败，需先适配；本次 fastjson 由 `tds-service` 直接声明锁定 |
-| hub, lps, hover, goc, mail-support, brg, trs | 未升级 | — | — | 通过 | fastjson 由直接声明/显式声明解决；`*-api` 保留 1.2.83（库模块，不进 boot jar） |
-
-> 依据：`unzip -l` 类清单 diff、`javap -classpath` 方法签名、`spring.factories` diff、`mvn -DskipTests clean compile` 结果。
->
-> 注：`sole-web` 的旧位置 `io.kyoto.sole.web.utils.OkHttpAbsClientUtil` 在 1.0.21/1.0.22/1.0.26/1.0.27 的发布 jar 中都存在（打包残留），1.0.28 clean 构建后消失；新位置 `io.kyoto.sole.util.OkHttpAbsClientUtil` 从 1.0.27 起存在，业务代码实际使用的是新位置。
+- 验证：`mvn -DskipTests clean compile` 通过，`spring.factories` 无差异。
+- `tds` 保持 1.0.22；后续若升 1.0.28，`CallableTask<T>` 泛型收紧会导致 2 处编译失败，需先适配。
+- < 1.0.25 的仓库按需求文档 §7 不升 sole，fastjson 由 service 显式声明。
 
 ## 5. 备注
 
@@ -192,6 +152,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 
 - `mvn -DskipTests clean compile`：24 个业务仓库全部通过（`sole/framework` 为 `mvn -DskipTests clean install`）。
 - `mvn -DskipTests clean package`：24 个业务仓库全部产出 boot jar；`BOOT-INF/lib` 仅含 `fastjson-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`fastjson2-2.0.66.jar`，无 1.2.x。
+- 5 个保持 sole 1.0.22 的仓库（cis/cns/css/fms/goh）：boot jar 为 fastjson 2.0.66 + sole 1.0.22，无 1.2.83；`Sole022FastjsonCheck` 验证 1.x API 与 `ResponseUtils.success(...)` 正常。
 - `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；8 个 `*-api` 库模块（hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 行为差异 1：`lps` 的 `JSON.toJSONStringWithDateFormat` 与 `@JSONField(format)` 叠加场景，2.x 改为字段注解优先（1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`）；该方法**全仓无调用**，无实际影响。
@@ -307,57 +268,9 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - `mvn -DskipTests -Dmaven.test.skip=true clean package`：9/9 通过。
 - boot jar：均含 `sole-api-1.0.28-sole-RELEASE`、`fastjson-2.0.66`、`fastjson2-2.0.66`，无 1.2.x。
 - log4j：9 个 boot jar 仍为各仓自己管理的 `log4j-core/api 2.17.0`，sole 1.0.28 的 2.17.2 未覆盖业务侧。
-- API 证据：1.0.22/1.0.26/1.0.27 → 1.0.28 仅移除无引用的 `ContextExecutor`/`ContextSupplier`、`sole-web` 旧位置残留和测试类；`spring.factories` 无差异；无 changelog 破坏性条目。
-- 1.0.28 相对 1.0.27 另含 2 个框架内部修复：`SoleTaskDecorator`（3 行）、`LogLevelNacosListener`（日志级别冷启动拉取），未见破坏性变更。
+- API/配置：1.0.22/1.0.26/1.0.27 → 1.0.28 仅移除无引用类、测试类和 `sole-web` 旧位置残留，`spring.factories` 无差异，无破坏性变更；1.0.28 另含 `SoleTaskDecorator`、`LogLevelNacosListener` 2 个内部修复。
 
 > 结论：编译、打包、依赖与 API 层无风险；未做业务运行时全量回归，剩余风险为框架内部行为变化（上述 2 个修复）。
-
-### 6.2 sole 1.0.28 `ResponseUtils.success(String)` 语义变化（待确认，未改代码）
-
-- `1.0.22` 有 `success(String)` 重载，语义是写 `msg`；`1.0.26` 起该重载已移除，只剩 `success(T)`，语义是写 `data`。
-- 从 `1.0.22` 升到 `1.0.28` 的仓库，源码不报错（自动匹配 `success(T)`），但字符串从 `msg` 变成 `data`。
-- 已修复（feature 分支，均改为 `successMsg`，保持原 `msg` 语义）：
-  - `cns`（commit `0f2f3619`）：`SmsTemplateFacadeImpl.insert:40`、`update:53`、`saveOrUpdateSmsTemplate:84`；`BaiWuSmsHandler.sendMessage:56`；`SmsSendServiceImpl.routeSubmit:53`
-  - `css`（commit `20df6aaa`）：`HelpCenterWidekServiceImpl.updateModule:106`、`addQuestionDetail:119`、`updateQuestionDetail:174`、`updateModuleAndQuestionDetail:205`
-  - `fms`：`FileDirOperationServiceImpl.handleResponse:132`（原 fastjson commit 中已改）
-- 验证：cns/css `clean package` 通过；新字节码已无 `io.kyoto.sole.util.ResponseUtils.success(String)` 调用；boot jar 仍为 fastjson 2.0.66。
-- `cis`：使用本地 `io.kyoto.pillar.cis.utils.ResponseUtils`（只有 `success(T)`，没有 `success(String)`），旧字节码调用的是 `success(Object)`，本来就是写 `data`，**不受影响**。
-- `goh`：无该调用；cns `MesRunRequestHelper` 使用本地 `io.kyoto.support.cns.utils.ResponseUtils`，同样不受影响。
-- `ams`/`lcs`/`goa`（1.0.27 起已无该重载）、`ccs`/`gos`（1.0.26 起已无）不受影响。
-- 备注：cns `0f2f3619`、css `20df6aaa` 已 push 到 `origin/feature_261124_fastjson`，并已重新合入本地 `dev`（cns `7a91229d`、css `c14b381a`，未 push）；cns 合并时 `SmsSendServiceImpl` 因 dev 侧同文件有改动产生冲突，已保留 dev 改动并应用 `successMsg`。
-- 结论：属于真实语义变化；若原意是文案，应改用 `successMsg`；若原意是业务数据，需确认客户端读取 `data`。待确认后再改。
-
-### 6.3 sole 1.0.22/1.0.26 → 1.0.28 其它改动核对
-
-**直接 API 移除**
-- `ResponseUtils.success(String)`：仅 cns 5 处、css 4 处、fms 1 处（已改）；cis 用本地包装类，goh 无调用。
-- `ImageCompressionUtil.compressToTargetSizeFile` / `main`：7 个仓库均无引用。
-- `sole-mq QueueCreator.declareAndBindQueue*`：7 个仓库均无引用（clg 的 `QueueCreator` 是业务类，不是 sole-mq）。
-- `ContextExecutor` / `ContextSupplier` / `sole-web OkHttpAbsClientUtil` / `log.mask.Test`：7 个仓库均无引用。
-
-**行为变化（无业务返回值变化，低风险）**
-- `AbstractFacadeAspect`：非 `WebBaseRequest` 时反射取 `userNo`，写入 MDC 和 `ServiceContext.userId`（影响日志/上下文，不影响返回结果）。
-- `ProviderContextFilter`：清理 `sole.has.alarm.flag` 上下文（仅告警标记）。
-- `AlarmLogUtil`：新增 Nacos `alarm.suppress.module.values` 抑制列表（仅告警发送）。
-- `SoleTaskDecorator`：改为局部 Map，修复线程池上下文串值。
-- `ThreadPoolImpl`：`multiThreadPool` 改为 `@Lazy` 注入。
-- `LogLevelNacosListener`：冷启动主动拉取日志级别（仅日志）。
-- `RedisLockServiceImpl`：新增带重试次数的重载，原 3 参方法行为不变。
-
-**POM / 依赖**
-- sole-core 移除 `apm-toolkit-trace:8.9.0`（7 个仓库无引用，boot jar 中也无）。
-- sole-core 新增 `thumbnailator:0.4.20`；cis/cns/css/goh boot jar 出现该 jar，fms 由自身管理为 0.4.8。
-- 新增模块 `sole-data-mybatis-plus`（7 个仓库未依赖）。
-- 其它 POM 变化仅为版本号；无 `spring.factories` / Dubbo filter 资源变更。
-
-> 结论：除 `success(String)` 外，7 个仓库没有直接业务 API 受影响；剩余为框架内部行为/告警/日志变化。未做应用启动级运行时回归。
-
-**说明**
-
-- 合并后 24 个仓库工作区均在 `dev`；2026-11-26 已 `git push origin dev`，远程 `origin/dev` 与本地 HEAD 一一一致。
-- 后续处理 sole `success(String)` 语义变化时，10 个 sole 升级仓库（ams/lcs/cis/ccs/cns/css/fms/goa/goh/gos）已切回 `feature_261124_fastjson`，`dev` 合并提交保留。
-- 合并把 feature 分支的基线提交一并带入 dev：ams/cis/hover 各多 1 个 preview 提交，lps 多 5、fms 多 3、goa 多 3、gos 多 2、mail-support 多 2（含 preview 合并/修复、goa 的 log4j 提交）；其余仓库为 merge + fastjson 2 个提交。
-- 合并后仅校验了 XML 与关键版本值，未在 dev 上重跑 `package`（dev 使用 `*-dev-SNAPSHOT` api 版本，需相应快照可解析）。
 
 ## 7. dev 环境部署记录（ETTI）
 
@@ -368,55 +281,3 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | 成功（24 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs、css、gos |
 | 成功（task） | `task-cos-service`、`task-lps-service`（随主服务镜像部署） |
 | 未部署 | `gos-web`（按要求跳过） |
-
-失败详情：
-
-- `css-service`：前两次 CI 构建「构建异常」；补充 Nacos 配置修复（`6a7ed2e`）后，CI 通过、CD 成功，最终镜像 `xr-css-service:dev-324`。
-- `gos-service`：前期 CD 多次超时；重新构建后 CI + CD 成功，最终镜像 `xr-gos-service:dev-559`。
-- `gos-web`：首轮 CD 超时；按要求不再处理。
-- 结论：24 个业务仓库的主服务全部部署成功（含 2 个 task 子服务）；`gos-web` 未部署。
-
-部署脚本与日志：
-
-- `logs/deploy_dev.sh`、`logs/dev_deploy_progress.log`
-- `logs/dev_deploy_<service>.log`
-- `logs/deploy_dev_retry.sh`、`logs/dev_deploy_retry_<service>.log`
-
-## 8. 改为不升级 sole 的落地方式（2026-11-27，5 个仓库）
-
-> 范围：cis、cns、css、fms、goh。分支：`feature_261124_fastjson`（本地已提交，未 push）。
-> 背景：这 5 个仓库原 sole 均为 `1.0.22-sole-RELEASE`，此前通过升 sole 1.0.28 传递 fastjson 2.0.66；现改为 sole 保持 1.0.22，由 service 模块显式声明 fastjson。
-
-**改法**
-
-| 项 | 内容 |
-|---|---|
-| `sole.version` | `1.0.28-sole-RELEASE` → `1.0.22-sole-RELEASE`（回到升级前） |
-| service pom | 显式新增 `com.alibaba:fastjson:2.0.66` |
-| 代码 | cns 5 处、css 4 处、fms 1 处 `ResponseUtils.successMsg(...)` 回退为 `success(...)`（1.0.22 无 `successMsg`；`success(String)` 与 1.0.28 `successMsg(String)` 语义一致） |
-| 未改动 | cis、goh 无代码改动；css 的 `application.properties` nacos 配置修复已回退（随本次 amend，分支净 diff 无配置变化） |
-
-**验证**
-
-- `mvn -B -Dmaven.test.skip=true clean package`：5 个仓库全部通过。
-- boot jar `BOOT-INF/lib`：均为 `fastjson-2.0.66.jar`、`fastjson2-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`sole-api/core-1.0.22-sole-RELEASE.jar`；无 `fastjson-1.2.83.jar`。
-- 净 diff（相对 fastjson 改造前）：cis/cns/css/fms/goh 均仅 service pom +7 行，无 `application.properties`/yml 变化。
-- 运行时样例 `logs/fastjson-sample/Sole022FastjsonCheck.java`（fastjson 2.0.66 + sole 1.0.22）：1.x API 序列化/反序列化、`JSONField`、`WriteMapNullValue`、`ResponseUtils.success(...)` 均正常。
-
-**本地提交**
-
-| 仓库 | commit |
-|---|---|
-| cis | `b3c66ab8` |
-| cns | `b68cbbc5` |
-| css | `18e2039` |
-| fms | `325bec3` |
-| goh | `644184d` |
-
-**状态**
-
-- 2026-11-27：5 个 feature 分支已 push 到 `origin/feature_261124_fastjson`。
-- 5 个仓库本地 `dev` 已合入 feature（`cis 2f7bed81`、`cns e79d7508`、`css d0535926`、`fms d77312ab`、`goh 95a2c3a6`），**未 push**；`origin/dev` 仍是旧方案（sole 1.0.28）。
-- 合并冲突规则：`sole.version`/fastjson 取 feature（1.0.22、2.0.66），其它版本取 dev（`*-dev-SNAPSHOT`）。
-- css 本地 `dev` 合并前先 fast-forward 到 `origin/dev`（`8b82973e`）；合并后 `application.properties` 的 `nacos.cofig.group-id` 两行已移除。
-- 下一步：本地 dev 构建验证后，再决定是否 push 并触发 ETTI dev 部署。
