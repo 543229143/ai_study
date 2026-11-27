@@ -2,7 +2,7 @@
 
 > 创建时间：2026-11-24
 > 关联需求文档：[fastjson升级2.0.66-需求文档.md](./fastjson升级2.0.66-需求文档.md)
-> 目标：service/boot 模块 `com.alibaba:fastjson` 为 **2.0.66**，无 1.2.x；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）保持 1.2.83（库模块，不进 boot jar）。
+> 目标：service/boot 模块 `com.alibaba:fastjson` 为 **2.0.66**，无 1.2.x；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）保持 1.2.83（库模块，不进 boot jar）；`ics-api` 为 fastjson2 2.0.65。
 > 分支：`feature_261124_fastjson`（`sole/framework` 基于 master），已合入 `dev`。
 
 ## 1. 项目执行表
@@ -36,14 +36,14 @@
 | 21 | support/goc | preview | `inner/goc` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goc-service` 直接声明 |
 | 22 | support/goh | preview | `market/goh` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goh-service` 显式声明 fastjson |
 | 23 | support/gos | preview | `inner/gos` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version` |
-| 24 | support/ics | —（不在范围） | `inner/ics` | 1.2.83（传递，来自 `sole-core:2.0.0`；代码 0 处引用）+ fastjson2 2.0.65（`sole-api`/`sole-core:2.0.0`） | —（不在范围） | N/A | N/A | 不在本次范围，未出分支；如需消除 1.2.83，需改 sole 2.0.0 或 ics 显式覆盖 |
+| 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 待验证 | 否（未编译） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解 |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 保持 1.0.21 | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66 |
 | 26 | support/trs | preview | `market/trs` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2` |
 
 ## 2. 语法清单
 
 > 规则：按「版本 + 语法」去重，一行一条；应用与出现次数另列，便于核对改动覆盖。
-> 扫描范围：24 个业务仓库的 `src/main/java`（`ics` 不在范围，`sole/framework` 为框架自身）；出现次数为静态 grep 计数，含极少量注释行。
+> 扫描范围：25 个业务仓库的 `src/main/java`（ics 0 处引用；`sole/framework` 为框架自身）；出现次数为静态 grep 计数，含极少量注释行。
 
 | fastjson 版本 | 语法 / API | 使用应用 | 出现次数 | 备注 |
 |---|---|---|---|---|
@@ -114,7 +114,7 @@
 | 2.0.50 → 2.0.66 | 上表 1.x 兼容包 API | 2.0.50 样例 23 行输出 | 与 2.0.66 逐字节一致 | 兼容 | cbg/chg/clg 仅抬版本，无代码改动 |
 | 2.0.48 → 2.0.66 | `com.alibaba.fastjson2.JSON`（goa `SignatureUtils`） | 2.0.48 样例输出 | 与 2.0.66 逐字节一致 | 兼容 | `Sample3` 覆盖 `JSON`/`JSONObject`/`DateUtils`/`JSONField` |
 | 2.0.26/2.0.48 → 2.0.66 | `fastjson2.JSONObject.parseObject`、`annotation.JSONField`、`util.DateUtils.parseDate` | 2.0.26/2.0.48 样例输出 | 与 2.0.66 逐字节一致（含坏日期异常类型 `DateTimeParseException`） | 兼容 | hub/trs/clg/goa 使用；`DateUtils.parseDate` 各重载均验证 |
-| — | `ParserConfig` / `autoType` / `WriteClassName` / `JSONPath` | — | — | N/A | 24 个业务仓库均未使用（grep 命中为业务字段名或 JDK 类） |
+| — | `ParserConfig` / `autoType` / `WriteClassName` / `JSONPath` | — | — | N/A | 25 个业务仓库均未使用（grep 命中为业务字段名或 JDK 类） |
 
 **样例验证结论**
 
@@ -137,14 +137,14 @@
 - `mvn -DskipTests clean compile`：24 个业务仓库全部通过（`sole/framework` 为 `mvn -DskipTests clean install`）。
 - `mvn -Dmaven.test.skip=true clean package`：24 个业务仓库全部产出 boot jar；`BOOT-INF/lib` 仅含 `fastjson-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`fastjson2-2.0.66.jar`，无 1.2.x。
 - 5 个保持 sole 1.0.22 的仓库（cis/cns/css/fms/goh）：boot jar 为 fastjson 2.0.66 + sole 1.0.22，无 1.2.83；`Sole022FastjsonCheck` 验证 1.x API 与 `ResponseUtils.success(...)` 正常。
-- `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
+- `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个业务仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；`ics-service` 也已确认 2.0.66（未编译）；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 风险提示：`JSONObject.get("x")` 在指数写法下 1.x 返回 `BigDecimal`、2.x 返回 `Double`；已 grep 无 `(BigDecimal) get(...)` 强转，lcs/tds/hover/widek 的 `instanceof BigDecimal` 分支有 `Number` 兜底，但 lcs 的相等比较对 `Double` 与 `BigDecimal` 可能判为不等，需关注指数写法的数据。
 
 ### 5.2 基线（改前）摘要
 
 - 20 个仓库基线生效 `com.alibaba:fastjson:1.2.83`（其中 `ams`/`lcs` 等来自 sole-api；`fms` 的 1.2.75 声明已注释，实际也来自 sole-api）；`mail-support` 为直接声明 `1.2.75`。
-- `ics` 不在 24 个改造仓库内，实际 classpath 仍有 `com.alibaba:fastjson:1.2.83`（`sole-core:2.0.0` 传递）与 `fastjson2:2.0.65`（`sole-api`/`sole-core:2.0.0` 传递），代码 0 处引用；本次未改。
+- `ics` 基线为 `com.alibaba:fastjson:1.2.83`（`sole-core:2.0.0` 传递）与 `fastjson2:2.0.65`，代码 0 处引用；本次改为 service 显式 2.0.66。
 - `cbg`、`chg`、`clg` 基线为 `2.0.50`（直接声明）。
 - `widek`、`hub`、`lps`、`brg`、`trs` 同时被 `mds-api` 带入 `fastjson2:2.0.26`（就近选中，会盖掉兼容包传递的 2.0.66），本次已用显式 `fastjson2:2.0.66` 锁定。
 - `goa` 直接声明 `fastjson2:2.0.48`，本次同步升到 `2.0.66`。
@@ -152,13 +152,13 @@
 ### 5.3 其他
 
 - `sole/framework` 升 `1.0.28-sole-RELEASE` 后已 `mvn -DskipTests clean install` 到本地仓库，并已 `mvn -DskipTests clean deploy` 到私服 `nexus.xr.releases`；用干净本地仓库 `dependency:get` 验证可拉取，CI/其他机器不再依赖本地 install。
-- `ics` 不在本次改动范围（实际 classpath 仍有 1.2.83 / fastjson2 2.0.65，代码 0 引用）。
+- `ics` 已改为 service 显式 `fastjson`/`fastjson2` 2.0.66；`ics-api` 仍为 fastjson2 2.0.65，代码 0 处 fastjson1 引用。
 - 13 个 `*-api` 模块仍有 1.2.83 传递（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs），均为库模块，不进 boot jar；其中 cis/cns/css/fms/goh 按规则保持 sole 1.0.22，其余 8 个如需彻底清零可升 sole（tds 需先适配泛型）。
 - log4j 升级另见《外部攻入视角-漏洞处置清单.md》。
 
 ## 6. dev 分支合并记录
 
-> 24 个业务仓库的 `feature_261124_fastjson` 已合入 `dev` 并 push；`sole/framework` 不参与。
+> 25 个业务仓库的 `feature_261124_fastjson` 已合入 `dev` 并 push；`sole/framework` 不参与。
 > 冲突规则：`sole.version`、fastjson 相关版本取 `feature_261124_fastjson`；其它版本取 `dev`。
 
 | 项目 | merge commit | 冲突处理 |
@@ -187,6 +187,7 @@
 | support/gos | `66e61659`（fastjson）+ `792a3fae`（nacos 配置） | `66e61659`：`sole.version` → feature（1.0.28-sole-RELEASE）、1 个非 fastjson 版本 → dev；`792a3fae`：无冲突 |
 | support/mail-support | `e88c7e6f` | 1 个非 fastjson 版本 → dev |
 | support/trs | `9cccd6e7` | 无冲突 |
+| support/ics | `0c6b090` | 无冲突 |
 
 ## 7. dev 环境部署记录（ETTI）
 
@@ -196,4 +197,4 @@
 |---|---|
 | 成功（24 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs、css、gos |
 | 成功（task） | `task-cos-service`、`task-lps-service`（随主服务镜像部署） |
-| 未部署 | `gos-web`（按要求跳过） |
+| 未部署 | `gos-web`（按要求跳过）、`ics`（未走 ETTI） |

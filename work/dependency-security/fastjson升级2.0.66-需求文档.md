@@ -5,13 +5,13 @@
 
 ## 1. 背景与目标
 
-把 24 个业务仓库（+ `sole/framework`）的 service/boot 模块 `com.alibaba:fastjson` 升级到 **2.0.66**（fastjson1 兼容包，坐标与包名不变），消除 1.2.75 / 1.2.83 的 autoType 反序列化风险；`*-api` 库模块仍保留 1.2.83（库模块，不进 boot jar）。
+把 25 个业务仓库（+ `sole/framework`）的 service/boot 模块 `com.alibaba:fastjson` 升级到 **2.0.66**（fastjson1 兼容包，坐标与包名不变），消除 1.2.75 / 1.2.83 的 autoType 反序列化风险；`*-api` 库模块仍保留 1.2.83（库模块，不进 boot jar）。
 
 ## 2. 范围
 
-- 26 个项目，清单见 §6；实际改造 24 个业务仓库 + `sole/framework`。
+- 26 个项目，清单见 §6；实际改造 25 个业务仓库+ `sole/framework`。
 - 新分支：统一基于远程 **preview** 拉 `feature_261124_fastjson`；`sole/framework` 无 preview，基于 **master**。
-- `support/ics` 无 wh 使用，不在改动范围。
+- `support/ics` 使用 sole 2.0.0，保持原版本，service 显式声明 `fastjson`/`fastjson2` 2.0.66。
 
 ## 3. 口径
 
@@ -33,7 +33,7 @@
 
 ## 4. 交付物
 
-1. 24 个业务仓库 + `sole/framework` 的 `feature_261124_fastjson` 分支；已 push 并合入 `dev`，未提 MR。
+1. 25 个业务仓库 + `sole/framework` 的 `feature_261124_fastjson` 分支；已 push 并合入 `dev`，未提 MR。
 2. 执行记录文档：项目终态表、语法清单、兼容性对照、dev 合并与部署结果。
 3. 每个项目 `dependency:tree`、编译/打包结果。
 
@@ -41,7 +41,7 @@
 
 > 改造在 `feature_261124_fastjson` 分支执行，完成后合入 `dev`。
 >
-> **执行状态（2026-11-27）**：步骤 1-12 已全部完成，结果见[执行记录 §1/§5/§7](./fastjson升级2.0.66-执行记录.md)。
+> **执行状态（2026-11-27）**：24 个仓库已完成编译/部署；ics 已提交并合入 `dev`，待编译/部署。结果见[执行记录 §1/§5/§7](./fastjson升级2.0.66-执行记录.md)。
 
 - [x] 1. 逐仓库 `git fetch`，基于 `origin/preview`（`sole/framework` 基于 `origin/master`）建 `feature_261124_fastjson`
 - [x] 2. 有未提交改动的仓库先 `git stash`，记录 stash 名称
@@ -54,7 +54,7 @@
 - [x] 9. `mvn -DskipTests clean compile` 通过
 - [x] 10. `mvn -Dmaven.test.skip=true clean package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
 - [x] 11. 回填执行记录：`fastjson版本`、`sole 处理`、`是否兼容`、`是否修改完毕且编译通过`、`改动说明`
-- [x] 12. 汇总分支与 commit；已 push `feature_261124_fastjson` 并合入 `dev`，完成 ETTI dev 部署（未提 MR）
+- [x] 12. 汇总分支与 commit；已 push `feature_261124_fastjson` 并合入 `dev`；24 个仓库完成 ETTI dev 部署，ics 待部署（未提 MR）
 
 ## 6. 需求清单
 
@@ -83,13 +83,13 @@
 | 21 | support/goc | preview | `inner/goc` |
 | 22 | support/goh | preview | `market/goh` |
 | 23 | support/gos | preview | `inner/gos` |
-| 24 | support/ics | —（不在范围） | `inner/ics` |
+| 24 | support/ics | preview | `inner/ics` |
 | 25 | support/mail-support | preview | `inner/mail-support` |
 | 26 | support/trs | preview | `market/trs` |
 
 ## 7. 升级 sole 的决策规则
 
-> 仅针对「通过升级 sole 传递 fastjson」的场景。
+> 仅针对「通过升级 sole 1.x 传递 fastjson」的场景；sole 2.x（如 ics 的 2.0.0）保持原版本，service 显式声明 fastjson。
 
 | 当前 sole 版本 | 处理 |
 |---|---|
@@ -102,4 +102,4 @@
 - ≥ 1.0.25（升到 1.0.28）：ams、lcs、goa（1.0.27）、ccs、gos（1.0.26）。
 - ≥ 1.0.25 但 fastjson 已有直接声明、无需经 sole 传递：widek、lps（1.0.27）保持原 sole 版本。
 - 无 sole：cbg、chg、clg，直接改 fastjson 属性。
-- `ics` 不在本次范围。
+- `ics`（sole 2.0.0）：保持 2.0.0，service 显式声明 `fastjson`/`fastjson2` 2.0.66。
