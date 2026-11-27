@@ -142,10 +142,6 @@
 | ams、lcs、goa | 1.0.27 → 1.0.28 | 兼容 | 仅移除无引用的 `OkHttpAbsClientUtil`；goa 另有 `JSONReader.close()` 适配 |
 | ccs、gos | 1.0.26 → 1.0.28 | 兼容 | 移除测试类和旧位置残留类，业务无引用 |
 
-- 验证：`mvn -DskipTests clean compile` 通过，`spring.factories` 无差异。
-- `tds` 保持 1.0.22；后续若升 1.0.28，`CallableTask<T>` 泛型收紧会导致 2 处编译失败，需先适配。
-- < 1.0.25 的仓库按需求文档 §7 不升 sole，fastjson 由 service 显式声明。
-
 ## 5. 备注
 
 ### 5.1 验证结果
@@ -221,9 +217,9 @@
 - 8 个 `*-api` 模块仍有 1.2.83 传递（hub/lps/tds/hover/goc/mail-support/brg/trs），属库模块的依赖树观感问题；如需彻底清零，再升这 8 个仓库的 sole 并适配 tds 泛型。
 - log4j 升级另见《外部攻入视角-漏洞处置清单.md》。
 
-## 6. dev 分支合并记录（本地，未 push）
+## 6. dev 分支合并记录
 
-> 2026-11-26：将 24 个业务仓库的 `feature_261124_fastjson` 合入本地 `dev`；`sole/framework` 不参与。
+> 24 个业务仓库的 `feature_261124_fastjson` 已合入 `dev` 并 push；`sole/framework` 不参与。
 > 冲突规则：`sole.version`、fastjson 相关版本取 `feature_261124_fastjson`；其它版本取 `dev`。
 
 | 项目 | merge commit | 冲突处理 |
@@ -231,7 +227,7 @@
 | acc/ams | `b864c27d` | `sole.version` → feature（1.0.28-sole-RELEASE） |
 | acc/lcs | `6cedb828` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
 | bop/widek | `95880ce0` | 无冲突 |
-| dam/cis | `d976d9da` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
+| dam/cis | `2f7bed81` | 1 个非 fastjson 版本 → dev |
 | dam/cos | `7f69c943` | 无冲突 |
 | dam/hub | `53057ee0` | `fastjson.version` → feature（2.0.66）；1 个非 fastjson 版本 → dev |
 | dam/lps | `6ddd9e3b` | `fastjson.version` → feature（2.0.66）；16 个非 fastjson 版本 → dev |
@@ -243,34 +239,22 @@
 | support/ccs | `f109b68c` | 无冲突 |
 | support/chg | `90e9ad49` | 无冲突 |
 | support/clg | `7b9bec36` | 无冲突 |
-| support/cns | `7a91229d` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
-| support/css | `c14b381a` | `sole.version` → feature（1.0.28-sole-RELEASE）；3 个非 fastjson 版本 → dev |
-| support/fms | `44dfb7a2` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
+| support/cns | `e79d7508` | 1 个非 fastjson 版本 → dev |
+| support/css | `d0535926` | 3 个非 fastjson 版本 → dev |
+| support/fms | `d77312ab` | 1 个非 fastjson 版本 → dev |
 | support/goa | `9ffc7e88` | `sole.version` → feature（1.0.28-sole-RELEASE）；4 个非 fastjson 版本 → dev |
 | support/goc | `53e9d212` | 无冲突 |
-| support/goh | `168da43f` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
-| support/gos | `66e61659` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
+| support/goh | `95a2c3a6` | 1 个非 fastjson 版本 → dev |
+| support/gos | `792a3fae` | 合入 nacos 配置修复（无冲突） |
 | support/mail-support | `e88c7e6f` | 1 个非 fastjson 版本 → dev |
 | support/trs | `9cccd6e7` | 无冲突 |
 
 **冲突分类汇总**
 
-- `sole.version` 冲突（取 feature）：acc/ams（1.0.27-sole-SNAPSHOT → 1.0.28-sole-RELEASE）、acc/lcs（1.0.27-sole-RELEASE → 1.0.28-sole-RELEASE）、dam/cis（1.0.22-sole-RELEASE → 1.0.28-sole-RELEASE）、support/cns（1.0.22-sole-RELEASE → 1.0.28-sole-RELEASE）、support/css（1.0.22-sole-RELEASE → 1.0.28-sole-RELEASE）、support/fms（1.0.22-sole-RELEASE → 1.0.28-sole-RELEASE）、support/goa（1.0.27-sole-SNAPSHOT → 1.0.28-sole-RELEASE）、support/goh（1.0.22-sole-RELEASE → 1.0.28-sole-RELEASE）、support/gos（1.0.26-sole-RELEASE → 1.0.28-sole-RELEASE）
+- `sole.version` 冲突（取 feature）：acc/ams（1.0.27-sole-SNAPSHOT → 1.0.28-sole-RELEASE）、acc/lcs（1.0.27-sole-RELEASE → 1.0.28-sole-RELEASE）、support/goa（1.0.27-sole-SNAPSHOT → 1.0.28-sole-RELEASE）、support/ccs（1.0.26 → 1.0.28）、support/gos（1.0.26 → 1.0.28）
 - `fastjson.version` 冲突（取 feature）：dam/hub（dev 无此属性，新增 2.0.66）、dam/lps（dev 无此属性，新增 2.0.66）
 - 其它版本冲突（取 dev）：共 34 项，涉及 acc/lcs、dam/cis、dam/hub、dam/lps、dap/hover、support/cns、support/css、support/fms、support/goa、support/goh、support/gos、support/mail-support；dev 侧均为 `1.0.0-dev-SNAPSHOT` 等开发版本
 - 无冲突：bop/widek、dam/cos、dam/tds、dap/bds、support/brg、support/cbg、support/ccs、support/chg、support/clg、support/goc、support/trs
-
-### 6.1 sole 1.0.28 在 dev 上的复验（9 个升级仓库）
-
-对 ams、lcs、cis、cns、css、fms、goa、goh、gos 的 `dev` 分支重新验证：
-
-- `mvn -DskipTests clean compile`：9/9 通过（dev 的 `*-api` 为 `1.0.0-dev-SNAPSHOT`，依赖可解析）。
-- `mvn -DskipTests -Dmaven.test.skip=true clean package`：9/9 通过。
-- boot jar：均含 `sole-api-1.0.28-sole-RELEASE`、`fastjson-2.0.66`、`fastjson2-2.0.66`，无 1.2.x。
-- log4j：9 个 boot jar 仍为各仓自己管理的 `log4j-core/api 2.17.0`，sole 1.0.28 的 2.17.2 未覆盖业务侧。
-- API/配置：1.0.22/1.0.26/1.0.27 → 1.0.28 仅移除无引用类、测试类和 `sole-web` 旧位置残留，`spring.factories` 无差异，无破坏性变更；1.0.28 另含 `SoleTaskDecorator`、`LogLevelNacosListener` 2 个内部修复。
-
-> 结论：编译、打包、依赖与 API 层无风险；未做业务运行时全量回归，剩余风险为框架内部行为变化（上述 2 个修复）。
 
 ## 7. dev 环境部署记录（ETTI）
 
