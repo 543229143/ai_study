@@ -17,13 +17,13 @@
 | 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 1.0.27 → 1.0.28 | 是 | 是 | 仅经 sole-api |
 | 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 保持 1.0.27 | 是（已修复 dateFormat 差异） | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（mds-api 传递 2.0.26 会被就近选中）；`ConverterConfig` 补 `setDateFormat(null)`，避免 2.x 默认日期格式把 Date 从时间戳变字符串 |
 | 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `cis-service` 显式声明 fastjson |
-| 5 | dam/cos | preview | `market/cos` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-api`/`cos-service` 均生效 |
+| 5 | dam/cos | preview | `market/cos` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-service` 生效 |
 | 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 2.0.26） |
-| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 保持 1.0.27 | 是（1 项输出差异，但方法无调用） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（mds-api 2.0.26）；`BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` 存在日期格式差异，但**全仓无调用**，实际无影响 |
+| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 保持 1.0.27 | 是（1 项输出差异，但方法无调用） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 fastjson2 2.0.26）；`BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` 存在日期格式差异，但**全仓无调用**，实际无影响 |
 | 8 | dam/tds | preview | `inner/tds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `tds-service` 直接声明 |
 | 9 | dap/bds | preview | `market/bds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改 |
 | 10 | dap/hover | preview | `inner/hover` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hover-service` 直接声明 |
-| 11 | sole/framework | master（无 preview） | `sole/framework` | 2.0.66 | 发布 1.0.28 | 是 | 是 | 版本升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，已 `mvn -DskipTests clean install` 到本地仓库；`sole-api` 生效 2.0.66 |
+| 11 | sole/framework | master（基线，无 preview） | `sole/framework` | 2.0.66 | 发布 1.0.28 | 是 | 是 | `feature_261124_fastjson` 升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，已 install/deploy 到私服；`origin/master` 未合入 |
 | 12 | support/brg | preview | `market/brg` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，按显式声明处理：`brg-service` 加 `fastjson`/`fastjson2` |
 | 13 | support/cbg | preview | `inner/cbg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66，无代码改动 |
 | 14 | support/ccs | preview | `inner/ccs` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api |
