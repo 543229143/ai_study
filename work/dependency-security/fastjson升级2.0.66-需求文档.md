@@ -53,7 +53,7 @@
 - [x] 8. 改完复跑 `mvn dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`，所有模块生效版本为 2.0.66
 - [x] 9. `mvn -DskipTests clean compile` 通过
 - [x] 10. `mvn -Dmaven.test.skip=true clean package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
-- [x] 11. 回填执行记录：`fastjson版本`、`sole 处理`、`是否兼容`、`是否修改完毕且编译通过`、`其它说明`
+- [x] 11. 回填执行记录：`fastjson版本`、`sole 处理`、`是否兼容`、`是否修改完毕且编译通过`、`改动说明`
 - [x] 12. 汇总分支与 commit；已 push `feature_261124_fastjson` 并合入 `dev`，完成 ETTI dev 部署（未提 MR）
 
 ## 6. 需求清单
