@@ -282,8 +282,8 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 | support/ccs | `f109b68c` | 无冲突 |
 | support/chg | `90e9ad49` | 无冲突 |
 | support/clg | `7b9bec36` | 无冲突 |
-| support/cns | `3adcab12` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
-| support/css | `1fcbcab4` | `sole.version` → feature（1.0.28-sole-RELEASE）；3 个非 fastjson 版本 → dev |
+| support/cns | `7a91229d` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
+| support/css | `c14b381a` | `sole.version` → feature（1.0.28-sole-RELEASE）；3 个非 fastjson 版本 → dev |
 | support/fms | `44dfb7a2` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
 | support/goa | `9ffc7e88` | `sole.version` → feature（1.0.28-sole-RELEASE）；4 个非 fastjson 版本 → dev |
 | support/goc | `53e9d212` | 无冲突 |
@@ -324,7 +324,7 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 - `cis`：使用本地 `io.kyoto.pillar.cis.utils.ResponseUtils`（只有 `success(T)`，没有 `success(String)`），旧字节码调用的是 `success(Object)`，本来就是写 `data`，**不受影响**。
 - `goh`：无该调用；cns `MesRunRequestHelper` 使用本地 `io.kyoto.support.cns.utils.ResponseUtils`，同样不受影响。
 - `ams`/`lcs`/`goa`（1.0.27 起已无该重载）、`ccs`/`gos`（1.0.26 起已无）不受影响。
-- 备注：cns `0f2f3619`、css `20df6aaa` 已 push 到 `origin/feature_261124_fastjson`；`dev` 尚未重新合并。
+- 备注：cns `0f2f3619`、css `20df6aaa` 已 push 到 `origin/feature_261124_fastjson`，并已重新合入本地 `dev`（cns `7a91229d`、css `c14b381a`，未 push）；cns 合并时 `SmsSendServiceImpl` 因 dev 侧同文件有改动产生冲突，已保留 dev 改动并应用 `successMsg`。
 - 结论：属于真实语义变化；若原意是文案，应改用 `successMsg`；若原意是业务数据，需确认客户端读取 `data`。待确认后再改。
 
 ### 6.3 sole 1.0.22/1.0.26 → 1.0.28 其它改动核对
@@ -354,7 +354,30 @@ javap -classpath ~/.m2/xr-repository-public/io/kyoto/sole-api/1.0.28-sole-RELEAS
 
 **说明**
 
-- 合并后 24 个仓库工作区均在 `dev`，提交只在本机，**未 push**。
+- 合并后 24 个仓库工作区均在 `dev`；2026-11-26 已 `git push origin dev`，远程 `origin/dev` 与本地 HEAD 一一一致。
 - 后续处理 sole `success(String)` 语义变化时，10 个 sole 升级仓库（ams/lcs/cis/ccs/cns/css/fms/goa/goh/gos）已切回 `feature_261124_fastjson`，`dev` 合并提交保留。
 - 合并把 feature 分支的基线提交一并带入 dev：ams/cis/hover 各多 1 个 preview 提交，lps 多 5、fms 多 3、goa 多 3、gos 多 2、mail-support 多 2（含 preview 合并/修复、goa 的 log4j 提交）；其余仓库为 merge + fastjson 2 个提交。
 - 合并后仅校验了 XML 与关键版本值，未在 dev 上重跑 `package`（dev 使用 `*-dev-SNAPSHOT` api 版本，需相应快照可解析）。
+
+## 7. dev 环境部署记录（ETTI）
+
+> 2026-11-26，环境 `dev`（Env-Id 214），发布版本 `1`，构建分支 `dev`。
+
+| 结果 | 服务 |
+|---|---|
+| 成功（22 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs |
+| 成功（task） | `task-cos-service`、`task-lps-service`（随主服务镜像部署） |
+| 失败（重试 1 次仍失败） | `css-service`（CI 构建异常）、`gos-service`（CD 部署超时）、`gos-web`（CD 部署超时） |
+
+失败详情：
+
+- `css-service`：前两次 CI 构建「构建异常」；第三次 CI 通过，最终卡在 CD 部署超时（镜像 `xr-css-service:dev-323`）。本地 `mvn -DskipTests clean package` 通过；全量 `mvn clean package` 失败 4 个测试（762 个中），均为 `Failed to load ApplicationContext`，根因 `Failed to determine a suitable driver class`（本地无 datasource 配置），属测试环境问题。CI 第三次能过，说明 CI 侧已不阻塞。
+- `gos-service`：CI 构建成功，镜像 `xr-gos-service:dev-558`；CD 连续三次超时。
+- `gos-web`：首轮 CI 成功、CD 超时；按指示未再重试。
+- 结论：剩余失败均为 **CD 部署超时**，镜像已生成；下一步看 ETTI CD 日志/容器事件（资源、健康检查、发布超时），不建议继续自动重试。
+
+部署脚本与日志：
+
+- `logs/deploy_dev.sh`、`logs/dev_deploy_progress.log`
+- `logs/dev_deploy_<service>.log`
+- `logs/deploy_dev_retry.sh`、`logs/dev_deploy_retry_<service>.log`
