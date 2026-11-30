@@ -41,7 +41,7 @@
 
 > 改造在 `feature_261124_fastjson` 分支执行，完成后合入 `dev`。
 >
-> **执行状态（2026-11-27）**：24 个仓库已完成编译/部署；ics 已提交并合入 `dev`，待编译/部署。结果见[执行记录 §1/§5/§7](./fastjson升级2.0.66-执行记录.md)。
+> **执行状态（2026-11-27）**：25 个仓库已完成编译/部署，ics 已部署镜像 `dev-56`。结果见[执行记录 §1/§5/§7](./fastjson升级2.0.66-执行记录.md)。
 
 - [x] 1. 逐仓库 `git fetch`，基于 `origin/preview`（`sole/framework` 基于 `origin/master`）建 `feature_261124_fastjson`
 - [x] 2. 有未提交改动的仓库先 `git stash`，记录 stash 名称
@@ -54,7 +54,7 @@
 - [x] 9. `mvn -DskipTests clean compile` 通过
 - [x] 10. `mvn -Dmaven.test.skip=true clean package` 后检查 `BOOT-INF/lib/fastjson-*.jar` 为 2.0.66
 - [x] 11. 回填执行记录：`fastjson版本`、`sole 处理`、`是否兼容`、`是否修改完毕且编译通过`、`改动说明`
-- [x] 12. 汇总分支与 commit；已 push `feature_261124_fastjson` 并合入 `dev`；24 个仓库完成 ETTI dev 部署，ics 待部署（未提 MR）
+- [x] 12. 汇总分支与 commit；已 push `feature_261124_fastjson` 并合入 `dev`；25 个仓库完成 ETTI dev 部署（未提 MR）
 
 ## 6. 需求清单
 

@@ -36,7 +36,7 @@
 | 21 | support/goc | preview | `inner/goc` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goc-service` 直接声明 |
 | 22 | support/goh | preview | `market/goh` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goh-service` 显式声明 fastjson |
 | 23 | support/gos | preview | `inner/gos` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version` |
-| 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 待验证 | 否（未编译） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解 |
+| 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 是 | 是（ETTI 构建通过） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解；已部署 `xr-ics-service:dev-56` |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 保持 1.0.21 | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66 |
 | 26 | support/trs | preview | `market/trs` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2` |
 
@@ -137,7 +137,7 @@
 - `mvn -DskipTests clean compile`：24 个业务仓库全部通过（`sole/framework` 为 `mvn -DskipTests clean install`）。
 - `mvn -Dmaven.test.skip=true clean package`：24 个业务仓库全部产出 boot jar；`BOOT-INF/lib` 仅含 `fastjson-2.0.66.jar`、`fastjson2-extension-2.0.66.jar`、`fastjson2-2.0.66.jar`，无 1.2.x。
 - 5 个保持 sole 1.0.22 的仓库（cis/cns/css/fms/goh）：boot jar 为 fastjson 2.0.66 + sole 1.0.22，无 1.2.83；`Sole022FastjsonCheck` 验证 1.x API 与 `ResponseUtils.success(...)` 正常。
-- `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个业务仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；`ics-service` 也已确认 2.0.66（未编译）；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
+- `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个业务仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；`ics-service` 已构建部署，生效 2.0.66；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 风险提示：`JSONObject.get("x")` 在指数写法下 1.x 返回 `BigDecimal`、2.x 返回 `Double`；已 grep 无 `(BigDecimal) get(...)` 强转，lcs/tds/hover/widek 的 `instanceof BigDecimal` 分支有 `Number` 兜底，但 lcs 的相等比较对 `Double` 与 `BigDecimal` 可能判为不等，需关注指数写法的数据。
 
@@ -191,10 +191,10 @@
 
 ## 7. dev 环境部署记录（ETTI）
 
-> 2026-11-26，环境 `dev`（Env-Id 214），发布版本 `1`，构建分支 `dev`。
+> 2026-11-26 ~ 11-27，环境 `dev`（Env-Id 214），发布版本 `1`，构建分支 `dev`。
 
 | 结果 | 服务 |
 |---|---|
-| 成功（24 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs、css、gos |
+| 成功（25 个主服务） | ams、lcs、widek-svc、cis、cos、hub、lps、tds、bds、hover、brg、cbg、ccs、chg、clg、cns、fms、goa、goc、goh、mail-support、trs、css、gos、ics |
 | 成功（task） | `task-cos-service`、`task-lps-service`（随主服务镜像部署） |
-| 未部署 | `gos-web`（按要求跳过）、`ics`（未走 ETTI） |
+| 未部署 | `gos-web`（按要求跳过） |
