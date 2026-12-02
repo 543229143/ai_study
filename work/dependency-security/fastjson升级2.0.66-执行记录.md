@@ -11,34 +11,34 @@
 > 「sole 处理」= 升级的填跨度（如 1.0.27 → 1.0.28）；未升级的填「保持 x.x.x」。
 > 「是否兼容」= fastjson 兼容性结论，详见 §3。
 
-| # | 项目 | 远程分支 | 本地路径 | fastjson版本 | sole 处理 | 是否兼容 | 是否修改完毕且编译通过 | 改动说明 |
-|---|---|---|---|---|---|---|---|---|
-| 1 | acc/ams | preview | `inner/ams` | 2.0.66 | 1.0.27 → 1.0.28 | 是 | 是 | 仅经 sole-api 传递；删除未使用的 `fastjson.version` 属性 |
-| 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 1.0.27 → 1.0.28 | 是 | 是 | 仅经 sole-api |
+| # | 项目 | 远程分支 | 本地路径 | fastjson版本 | sole 处理 | 是否兼容 | 是否修改完毕且编译通过 | 改动说明                                                                                                                                                                          |
+|---|---|---|---|---|---|---|---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1 | acc/ams | preview | `inner/ams` | 2.0.66 | 1.0.27 → 1.0.28 | 是 | 是 | 仅经 sole-api 传递；删除未使用的 `fastjson.version` 属性                                                                                                                                   |
+| 2 | acc/lcs | preview | `inner/lcs` | 2.0.66 | 1.0.27 → 1.0.28 | 是 | 是 | 仅经 sole-api                                                                                                                                                                   |
 | 3 | bop/widek | preview | `inner/widek` | 2.0.66 | 保持 1.0.27 | 是（已修复 dateFormat 差异） | 是 | 根属性 + `widek-sec`/`widek-svc` 两处声明同时改为 2.0.66；`widek-svc` 额外显式声明 `fastjson2`（mds-api 传递 2.0.26 会被就近选中）；`ConverterConfig` 补 `setDateFormat(null)`，避免 2.x 默认日期格式把 Date 从时间戳变字符串 |
-| 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `cis-service` 显式声明 fastjson |
-| 5 | dam/cos | preview | `market/cos` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-service` 生效 |
-| 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 2.0.26） |
-| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 保持 1.0.27 | 是（1 项输出差异，但方法无调用） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 fastjson2 2.0.26）；`BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` 存在日期格式差异，但**全仓无调用**，实际无影响 |
-| 8 | dam/tds | preview | `inner/tds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `tds-service` 直接声明 |
-| 9 | dap/bds | preview | `market/bds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改 |
-| 10 | dap/hover | preview | `inner/hover` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hover-service` 直接声明 |
-| 11 | sole/framework | master（基线，无 preview） | `sole/framework` | 2.0.66 | 发布 1.0.28 | 是 | 是 | `feature_261124_fastjson` 升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，已 install/deploy 到私服；`origin/master` 未合入 |
-| 12 | support/brg | preview | `market/brg` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，按显式声明处理：`brg-service` 加 `fastjson`/`fastjson2` |
-| 13 | support/cbg | preview | `inner/cbg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66，无代码改动 |
-| 14 | support/ccs | preview | `inner/ccs` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api |
-| 15 | support/chg | preview | `inner/chg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66 |
-| 16 | support/clg | preview | `inner/clg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66；含 fastjson2 API |
-| 17 | support/cns | preview | `market/cns` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `cns-service` 显式声明 fastjson |
-| 18 | support/css | preview | `inner/css` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `css-service` 显式声明 fastjson |
-| 19 | support/fms | preview | `inner/fms` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 原 1.2.75 声明已注释；`fms-service` 显式声明 fastjson |
-| 20 | support/goa | preview | `inner/goa` | 2.0.66 | 1.0.27 → 1.0.28 | 是（需适配） | 是 | 仅经 sole-api + 直接 `fastjson2:2.0.48`→2.0.66；`JSONReader.close()` 在 2.x 抛 IOException，`GrayConfigParser` 已加 `closeQuietly` |
-| 21 | support/goc | preview | `inner/goc` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goc-service` 直接声明 |
-| 22 | support/goh | preview | `market/goh` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goh-service` 显式声明 fastjson |
-| 23 | support/gos | preview | `inner/gos` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version` |
-| 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 是 | 是（ETTI 构建通过） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解；已部署 `xr-ics-service:dev-56` |
-| 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 保持 1.0.21 | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66 |
-| 26 | support/trs | preview | `market/trs` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2` |
+| 4 | dam/cis | preview | `inner/cis` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `cis-service` 显式声明 fastjson                                                                                                                                                   |
+| 5 | dam/cos | preview | `market/cos` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改；`cos-service` 生效                                                                                                                                 |
+| 6 | dam/hub | preview | `inner/hub` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hub-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 2.0.26）                                                                                                                        |
+| 7 | dam/lps | preview | `inner/lps` | 2.0.66 | 保持 1.0.27 | 是（1 项输出差异，但方法无调用） | 是 | `lps-service` 直接声明 + 显式 `fastjson2`（mds-api 传递 fastjson2 2.0.26）；`BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` 存在日期格式差异，但**全仓无调用**，实际无影响                              |
+| 8 | dam/tds | preview | `inner/tds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `tds-service` 直接声明                                                                                                                                                            |
+| 9 | dap/bds | preview | `market/bds` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 根 `dependencyManagement` 直接改                                                                                                                                                  |
+| 10 | dap/hover | preview | `inner/hover` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `hover-service` 直接声明                                                                                                                                                          |
+| 11 | sole/framework | master（基线，无 preview） | `sole/framework` | 2.0.66 | 发布 1.0.28 | 是 | 是 | `feature_261124_fastjson` 升到 `1.0.28-sole-RELEASE`，`<fastjson.version>` 改 2.0.66，已 install/deploy 到私服；`origin/master` 未合入                                                     |
+| 12 | support/brg | preview | `market/brg` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，按显式声明处理：`brg-service` 加 `fastjson`/`fastjson2`                                                                                                          |
+| 13 | support/cbg | preview | `inner/cbg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66，无代码改动                                                                                                                                                        |
+| 14 | support/ccs | preview | `inner/ccs` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api                                                                                                                                                                   |
+| 15 | support/chg | preview | `inner/chg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66                                                                                                                                                              |
+| 16 | support/clg | preview | `inner/clg` | 2.0.66 | 无 sole | 是 | 是 | 属性 2.0.50→2.0.66；含 fastjson2 API                                                                                                                                              |
+| 17 | support/cns | preview | `market/cns` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `cns-service` 显式声明 fastjson                                                                                                                                                   |
+| 18 | support/css | preview | `inner/css` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `css-service` 显式声明 fastjson                                                                                                                                                   |
+| 19 | support/fms | preview | `inner/fms` | 2.0.66 | 保持 1.0.22 | 是 | 是 | 原 1.2.75 声明已注释；`fms-service` 显式声明 fastjson                                                                                                                                    |
+| 20 | support/goa | preview | `inner/goa` | 2.0.66 | 1.0.27 → 1.0.28 | 是（需适配） | 是 | 仅经 sole-api + 直接 `fastjson2:2.0.48`→2.0.66；`JSONReader.close()` 在 2.x 抛 IOException，`GrayConfigParser` 已加 `closeQuietly`                                                      |
+| 21 | support/goc | preview | `inner/goc` | 2.0.66 | 保持 1.0.22 | 是（需清理配置注释） | 是 | `goc-service` 直接声明；dev 部署后因 Nacos `hubChannelConfig.json` 中「对象末尾的 `//` 注释」在 2.x `TypeReference` 解析下失败而启动不起来，处理方式见 §3                                                                                                                                                            |
+| 22 | support/goh | preview | `market/goh` | 2.0.66 | 保持 1.0.22 | 是 | 是 | `goh-service` 显式声明 fastjson 2.0.66，并从 `nacos-config-spring-boot-starter` 排除传递的旧版 fastjson                                                                                                                                                |
+| 23 | support/gos | preview | `inner/gos` | 2.0.66 | 1.0.26 → 1.0.28 | 是 | 是 | 仅经 sole-api；`gos-web` parent 仍指 `1.0.1-gos-RELEASE`，已在 `gos-web` 本地覆盖 `sole.version`                                                                                          |
+| 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 是 | 是（ETTI 构建通过） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解；已部署 `xr-ics-service:dev-56`                                                |
+| 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 保持 1.0.21 | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66                                                                                                                                     |
+| 26 | support/trs | preview | `market/trs` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2`                                                                                                               |
 
 ## 2. 语法清单
 
@@ -81,6 +81,8 @@
 | 2.0.48/2.0.50 | 上述 1.x 兼容包 API | cbg, chg, clg | 41 | 已在兼容包上，仅抬版本 |
 | 2.0.26/2.0.48 | `com.alibaba.fastjson2.*`：`JSON`、`JSONObject`、`annotation.JSONField`、`util.DateUtils.parseDate` | hub, goa, clg, trs | 37 | hub 多处 `DateUtils.parseDate`；升级后统一为 2.0.66 |
 
+> 文本形态补充：配置/报文里的 `//` 行注释不在 API 清单内，但会走 `parseObject(String, TypeReference)` 的解析路径。goc 的 Nacos 配置 `hubChannelConfig.json` 有 3 行位于「对象末尾」的注释（`HUB_HENGXIAOHUA`），2.0.66 下解析失败，详见 §3。
+
 > 未使用：`ParserConfig`/`autoType`/`SerializerFeature.WriteClassName`/`JSONPath`/`JSONValidator`（grep 命中的 `autoType`、`ParserConfigurationException` 均为业务字段名或 JDK 类，不是 fastjson API）。
 >
 > `JSONObject`/`JSONArray` 的常规实例读写（`getString`/`getInteger`/`getJSONObject`/`getJSONArray`/`getObject`/`put`/`fluentPut`/`add`）属通用容器操作，已用 `Sample7` 验证 1.2.83 与 2.0.66 一致。
@@ -99,7 +101,7 @@
 | 1.2.75/1.2.83 → 2.0.66 | `JSONObject.toJSONString`、`JSONArray.toJSONString`、`JSON.parseObject(String, Feature.OrderedField)` | 样例输出与键顺序 | 与 1.2.83 逐字节一致 | 兼容 | `Feature.OrderedField` 保持原 JSON 键顺序 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSONReader.close()` | 不声明受检异常 | 声明 `throws IOException` | **源码不兼容** | goa `GrayConfigParser.validateAndParseJson` 两处 `close()` 编译失败；已改为 `closeQuietly()`（底层 `StringReader`，close 不会失败），行为不变 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSON.toJSONStringWithDateFormat(bean, fmt)` 与 `@JSONField(format=...)` 同时存在 | 全局 fmt 覆盖字段上的 `@JSONField(format)`：`birthday="2020/01/02"` | 字段 `@JSONField(format)` 优先：`birthday="2020-01-02"`；无注解字段仍用全局 fmt | **有差异，但无实际调用** | 用 lps 实际类 `BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` + 带 `@JSONField(format="yyyy-MM-dd HH:mm:ss")` 的 bean 实测：1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`；但该方法全仓无调用（死代码），不影响业务 |
-| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject.parseObject(TypeReference)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | `Sample10/13` 覆盖静态变体与 `TypeReference(Type)` 构造 |
+| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject.parseObject(TypeReference)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容（限合法 JSON） | `Sample10/13` 覆盖静态变体与 `TypeReference(Type)` 构造；样例均为无注释 JSON，含注释场景见下方两行 |
 | 1.2.75/1.2.83 → 2.0.66 | 共享引用 / 循环引用 | 共享引用 `$ref":"$.c1"`；成环时 `$ref":".."` | 共享引用一致；成环时 `$ref":"$"` | **差异（仅成环）** | `Sample11/12`：共享子对象一致；对象图成环时引用路径不同，且 `DisableCircularReferenceDetect` 下 1.x 抛 `StackOverflowError`、2.x 抛 `JSONException`；成环通常属异常数据 |
 | 1.2.75/1.2.83 → 2.0.66 | DTO 字段顺序 / 枚举 / 时区 | 字段按字母序；枚举按 `name()`；Date 格式按 JVM 默认时区 | 与 1.2.83 一致 | 兼容 | `Sample8`：声明顺序 z/a/m 输出仍为 a/id/m/z；普通枚举、重写 `toString()` 的枚举、`@JSONField(format)` 在 Asia/Shanghai 与 UTC 下均一致 |
 | 1.2.75/1.2.83 → 2.0.66 | **JSON 文本解析**：`JSON.parse("1E-8")` / `JSON.parse("0.00000001")` | `1E-8` → `BigDecimal`；`0.00000001` → `BigDecimal` | `1E-8` → `Double`；`0.00000001` → `BigDecimal` | **有差异（类型）** | `Sample14`：解析方向；`JSON.DEFAULT_PARSER_FEATURE` 两版均 989（含 `UseBigDecimal`），不是配置开关；`getInnerMap`/`getBigDecimal`/`fluentPutAll` 继承该差异 |
@@ -114,6 +116,9 @@
 | 2.0.50 → 2.0.66 | 上表 1.x 兼容包 API | 2.0.50 样例 23 行输出 | 与 2.0.66 逐字节一致 | 兼容 | cbg/chg/clg 仅抬版本，无代码改动 |
 | 2.0.48 → 2.0.66 | `com.alibaba.fastjson2.JSON`（goa `SignatureUtils`） | 2.0.48 样例输出 | 与 2.0.66 逐字节一致 | 兼容 | `Sample3` 覆盖 `JSON`/`JSONObject`/`DateUtils`/`JSONField` |
 | 2.0.26/2.0.48 → 2.0.66 | `fastjson2.JSONObject.parseObject`、`annotation.JSONField`、`util.DateUtils.parseDate` | 2.0.26/2.0.48 样例输出 | 与 2.0.66 逐字节一致（含坏日期异常类型 `DateTimeParseException`） | 兼容 | hub/trs/clg/goa 使用；`DateUtils.parseDate` 各重载均验证 |
+| 1.2.75/1.2.83 → 2.0.66 | **JSON 文本中的 `//` 注释：注释位于对象末尾、后面直接 `}`/`},`（对象最后内容）** | 接受，解析正常 | 抛 `com.alibaba.fastjson.JSONException: illegal input, offset 65356, character }, line 300, column 3`（dev 包 2.0.64 报 `input not end, offset 65360`） | **不兼容** | 实测 goc 的 Nacos `hubChannelConfig.json`（95177 字符、62 个渠道）：`HUB_HENGXIAOHUA` 末尾 3 行注释在 1.2.62 下正常，2.0.66 的 `TypeReference<Map>` 入口直接失败 → `NacosJsonConfig` 抛 `RuntimeException` → goc 启动即退出，dev 渠道回调/授信结果推送全断；删掉这 3 行（或整份去注释）后解析出 62 个渠道，恢复正常 |
+| 1.2.75/1.2.83 → 2.0.66 | 同上注释但位于对象**中间**（后面还有真实字段） | 接受 | 接受 | 兼容 | `HUB_SHENGBEI` 的 `//"publicKey"` / `//"privateKey"` 属此类，2.x 正常；差异只在「注释是该对象的最后内容」时出现 |
+| 1.2.75/1.2.83 → 2.0.66 | **验证口径差异**：同一份文本分别用 `JSON.parseObject(String)`、`JSON.parseObject(String, Map.class)`、`JSON.parse`、`JSON.isValid` 判定 | 全部 OK | 全部 OK，**仅 `parseObject(String, TypeReference)` 与 `JSONObject.parseObject(String, TypeReference)` 失败** | 部分兼容 | 说明只用无目标类型或 `isValid` 做回归会漏掉该差异；兼容性验证必须覆盖 `TypeReference` 泛型入口 |
 | — | `ParserConfig` / `autoType` / `WriteClassName` / `JSONPath` | — | — | N/A | 25 个业务仓库均未使用（grep 命中为业务字段名或 JDK 类） |
 
 **样例验证结论**
@@ -121,7 +126,8 @@
 - `1.2.83` vs `1.2.75`、`2.0.50` vs `2.0.66`：输出完全一致。
 - `1.2.75/1.2.83` vs `2.0.66`：基础 Sample 仅 `toJSONStringWithDateFormat` 1 行差异；扩展样例另发现 `1E-8` 解析类型、`BigDecimal` 序列化表示、成环 `$ref` 三处差异，均已在上表说明。
 - 其余扩展样例（`Sample2`~`Sample14`、`FmsCheck`、`CosCheck`）：字段顺序、枚举、时区、泛型、自定义序列化器等均一致。
-- **仍未覆盖**：具体业务 DTO 的逐类回归（实际注解组合、复杂嵌套泛型、非 String key 的 Map 等）。
+- **补充（2026-12-01，goc dev 实故障）**：同一份含 `//` 注释的配置文本，`JSON.parseObject(String)` / `Map.class` / `JSON.parse` / `JSON.isValid` 在 2.0.66 下都正常，**只有 `TypeReference` 泛型入口**在「注释位于对象末尾」时失败；现有 `Sample*` 未覆盖该场景，说明样例通过 ≠ 线上配置都能解析。
+- **仍未覆盖**：具体业务 DTO 的逐类回归（实际注解组合、复杂嵌套泛型、非 String key 的 Map 等）；以及线上 Nacos 配置 / 通道报文中带注释的 JSON 文本（本次已发现 1 例并导致服务不可用）。
 
 ## 4. sole 升级兼容性结论（仅 ≥ 1.0.25）
 
@@ -140,6 +146,7 @@
 - `dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2`：24 个业务仓库的 **service/boot 模块**生效版本均为 `2.0.66`（含 `sole-api` 与 `mds-api` 传递链）；`ics-service` 已构建部署，生效 2.0.66；13 个 `*-api` 库模块（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs）经旧版 sole-api 仍显示 1.2.83，但库模块不打包依赖，不进 boot jar，不影响运行。
 - 5 个仓库的 `src/test` 存在与本次改动无关的 pre-existing **编译**问题（JDK 8 下使用 `InputStream.readAllBytes()`/`Set.of`，或测试引用了 api 中不存在的方法）：`ams`、`widek`、`cis`、`mail-support`、`goa`；`ccs` 是 **surefire 配置写死 `<skipTests>false</skipTests>`**，`-DskipTests` 不生效。以上 6 个仓库打包统一加 `-Dmaven.test.skip=true`，main 代码编译均通过。
 - 风险提示：`JSONObject.get("x")` 在指数写法下 1.x 返回 `BigDecimal`、2.x 返回 `Double`；已 grep 无 `(BigDecimal) get(...)` 强转，lcs/tds/hover/widek 的 `instanceof BigDecimal` 分支有 `Number` 兜底，但 lcs 的相等比较对 `Double` 与 `BigDecimal` 可能判为不等，需关注指数写法的数据。
+- **配置文本风险（2026-12-01 已实际发生）**：线上 Nacos 配置 / 通道报文里的 JSON 若含 `//` 注释且位于对象末尾，2.x 的 `TypeReference` 解析会直接抛异常；而这类解析多在 `afterPropertiesSet` 等启动路径上，**一个配置项就能把整个服务打死**（goc dev 已连续 24h 启动失败，所有渠道回调中断）。升级后需全量扫描各环境配置的注释类 JSON，并建议把「配置解析失败」从抛异常改为告警 + 降级。
 
 ### 5.2 基线（改前）摘要
 
