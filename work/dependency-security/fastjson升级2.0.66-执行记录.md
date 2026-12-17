@@ -56,13 +56,16 @@
 | 1.2.75/1.2.83 | `JSONObject.parseObject(String, Class)` / `(String, TypeReference)` | ams, brg, ccs, cis, cns, cos, css, goa, goc, goh, gos, hover, hub, lcs, lps, tds, widek | 657 | |
 | 1.2.75/1.2.83 | `JSONObject.parseArray(String, Class)` | cos, hub, lcs, lps | 20 | |
 | 1.2.75/1.2.83 | `JSONObject.parse(String)` | goa, widek | 3 | |
-| 1.2.75/1.2.83 | `JSONArray.parseArray(String[, Class])` | hub, widek | 12 | |
+| 1.2.75/1.2.83 | `JSONObject.parseObject(String, TypeReference)` | cos, goa, goc, hub, lps 等 | 多项目 | 泛型反序列化入口，与 `JSON.parseObject(String, TypeReference)` 均需验证 |
+| 1.2.75/1.2.83 | `JSONArray.parseArray(String[, Class])` | cos, hub, lps, widek | 12 | |
 | 1.2.75/1.2.83 | `JSONArray.parseObject(String, Class)` | widek | 1 | |
+| 1.2.75/1.2.83 | `JSON.parseObject(String, Feature.OrderedField)` | css | 1 | 保留 JSON 原文 key 顺序；如输入 `{"b":1,"a":2}` 输出顺序 `[b, a]`，不是按字母排序 |
 | 1.2.75/1.2.83 | `JSONObject.toJSON(Object)` | widek, cns | 4 | |
 | 1.2.75/1.2.83 | `JSONObject.toJSONString(Object)` | ams, ccs, cis, cns, cos, goa, goc, goh, gos, hover, hub, lcs, lps, tds, trs, widek | 679 | 数量仅次于 `JSON.toJSONString` |
 | 1.2.75/1.2.83 | `JSONArray.toJSONString(Object)` | lcs, lps | 3 | |
-| 1.2.75/1.2.83 | `JSONObject.toJavaObject(Class)` | cis, gos, tds, widek | 6 | |
-| 1.2.75/1.2.83 | `JSONArray.toJavaList(Class)` | cos, gos, hover, lps | 8 | hover 3 处为注释行 |
+| 1.2.75/1.2.83 | `JSONObject.toJavaObject(Class)` / `JSONObject.toJavaObject(Object, Class)` | cis, gos, tds, widek, hub | 6+ | 同时有实例方法与静态 `JSONObject.toJavaObject(Object, Class)`（gos `AmapFacadeImpl`） |
+| 1.2.75/1.2.83 | `JSONObject` 容器读取：`getLong/getDouble/getFloat/getBoolean/getDate/getJSONArray/getObject(String,Class/TypeReference)` | ams, lcs, widek, cis, cos, hub, lps, cns, css, brg, goa, goc, goh, gos 等 | 多项目 | 常规容器操作；另有 `getString/getInteger/getJSONObject`，均需保持 1.x 语义；`getObject` 覆盖 Class 与 TypeReference 两种重载 |
+| 1.2.75/1.2.83 | `JSONArray.toJavaList(Class)` | cos, gos, hover, lps | 8 | hover 3 处为注释行；cos/lps 为实际调用 |
 | 1.2.75/1.2.83 | `JSONObject.fluentPutAll(JSONObject)` | ams, lcs | 3 | extention 合并回写 |
 | 1.2.75/1.2.83 | `JSONObject.getInnerMap()` | ams, lcs, goc | 3 | |
 | 1.2.75/1.2.83 | `JSONObject.getBigDecimal(String)` | lps | 7 | |
@@ -85,7 +88,9 @@
 
 > 未使用：`ParserConfig`/`autoType`/`SerializerFeature.WriteClassName`/`JSONPath`/`JSONValidator`（grep 命中的 `autoType`、`ParserConfigurationException` 均为业务字段名或 JDK 类，不是 fastjson API）。
 >
-> `JSONObject`/`JSONArray` 的常规实例读写（`getString`/`getInteger`/`getJSONObject`/`getJSONArray`/`getObject`/`put`/`fluentPut`/`add`）属通用容器操作，已用 `Sample7` 验证 1.2.83 与 2.0.66 一致。
+> `JSONObject`/`JSONArray` 的常规实例读写（`getString`/`getInteger`/`getLong`/`getDouble`/`getFloat`/`getBoolean`/`getDate`/`getJSONObject`/`getJSONArray`/`getObject`/`getBigDecimal`/`put`/`fluentPut`/`fluentPutAll`/`getInnerMap`/`add`/`toJavaList`/`toJavaObject`）属通用容器操作，已用 `Sample7` 与逐项目 demo 验证 1.2.83 与 2.0.66 一致；`getBigDecimal` 在 `1E-8` 指数写法下存在表示差异，见 §3 对照。
+>
+> **补充验证（2026-12-16）**：按赵鑫负责的 27 个项目（`feature_261124_fastjson` 分支）逐个生成项目级 demo 并复跑，覆盖 `Feature.OrderedField`、`JSONReader.close()`、`ParameterizedTypeImpl`、`JSONObject.getInnerMap/fluentPutAll/getBigDecimal`、`JSONArray.toJavaList`、容器读取、`@JSONField` 各属性及 `SerializerFeature` 等；除 `FastJsonHttpMessageConverter` 默认日期格式、`toJSONStringWithDateFormat` 死代码两类已知差异外，其余 API 输出均与 1.2.83 一致（goa `JSONReader.close()` 已由 `closeQuietly` 适配）。demo 与汇总见 `logs/fastjson-project-demos/README.md`。
 
 ## 3. 兼容性对照
 
@@ -98,7 +103,7 @@
 | 1.2.75/1.2.83 → 2.0.66 | `JSON.toJSONString(bean)`、`SortField`、`MapSortField`、`WriteMapNullValue`、`WriteNullStringAsEmpty`、`WriteDateUseDateFormat`、`PrettyFormat`、`SkipTransientField`、`IgnoreNonFieldGetter`、`DisableCircularReferenceDetect` | 样例 23 行输出 | 与 1.2.83 逐字节一致 | 兼容 | 日期、null、排序、循环引用各场景一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSON.parseObject/parseArray`、`JSON.parse`、`TypeReference`、`JSONObject.toJavaObject`、`JSONReader`、`JSON.toJSON` | 样例 23 行输出 | 与 1.2.83 逐字节一致 | 兼容 | 反序列化结果、返回类型（`JSONObject`/`JSONArray`）一致 |
 | 1.2.75/1.2.83 → 2.0.66 | `ParameterizedTypeImpl`、`SimplePropertyPreFilter`、`@JSONField(serialzeFeatures=...)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容 | 嵌套泛型解析、字段 include/exclude、`WriteMapNullValue` 行为一致 |
-| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.toJSONString`、`JSONArray.toJSONString`、`JSON.parseObject(String, Feature.OrderedField)` | 样例输出与键顺序 | 与 1.2.83 逐字节一致 | 兼容 | `Feature.OrderedField` 保持原 JSON 键顺序 |
+| 1.2.75/1.2.83 → 2.0.66 | `JSONObject.toJSONString`、`JSONArray.toJSONString`、`JSON.parseObject(String, Feature.OrderedField)` | 样例输出与键顺序 | 与 1.2.83 逐字节一致 | 兼容 | `Feature.OrderedField` 保持原 JSON 键顺序（输入 `{"b":1,"a":2}` 输出顺序 `[b, a]`，不是字母序）；css `RenderConfigValidator` 使用该入口 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSONReader.close()` | 不声明受检异常 | 声明 `throws IOException` | **源码不兼容** | goa `GrayConfigParser.validateAndParseJson` 两处 `close()` 编译失败；已改为 `closeQuietly()`（底层 `StringReader`，close 不会失败），行为不变 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSON.toJSONStringWithDateFormat(bean, fmt)` 与 `@JSONField(format=...)` 同时存在 | 全局 fmt 覆盖字段上的 `@JSONField(format)`：`birthday="2020/01/02"` | 字段 `@JSONField(format)` 优先：`birthday="2020-01-02"`；无注解字段仍用全局 fmt | **有差异，但无实际调用** | 用 lps 实际类 `BeanToMapUtil.convertBeanToMapByJsonWithDatePattern` + 带 `@JSONField(format="yyyy-MM-dd HH:mm:ss")` 的 bean 实测：1.2.83 → `2026/11/24 12:34:56`，2.0.66 → `2026-11-24 12:34:56`；但该方法全仓无调用（死代码），不影响业务 |
 | 1.2.75/1.2.83 → 2.0.66 | `JSONObject.parse`、`JSONArray.parseArray/parseObject`、`JSONObject.toJSON`、`JSONObject.parseObject(TypeReference)` | 样例输出 | 与 1.2.83 逐字节一致 | 兼容（限合法 JSON） | `Sample10/13` 覆盖静态变体与 `TypeReference(Type)` 构造；样例均为无注释 JSON，含注释场景见下方两行 |
@@ -168,33 +173,33 @@
 > 25 个业务仓库的 `feature_261124_fastjson` 已合入 `dev` 并 push；`sole/framework` 不参与。
 > 冲突规则：`sole.version`、fastjson 相关版本取 `feature_261124_fastjson`；其它版本取 `dev`。
 
-| 项目 | merge commit | 冲突处理 |
-|---|---|---|
-| acc/ams | `b864c27d` | `sole.version` → feature（1.0.28-sole-RELEASE） |
-| acc/lcs | `6cedb828` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev |
-| bop/widek | `95880ce0` | 无冲突 |
-| dam/cis | `2f7bed81` | 1 个非 fastjson 版本 → dev |
-| dam/cos | `7f69c943` | 无冲突 |
-| dam/hub | `53057ee0` | `fastjson.version` → feature（2.0.66）；1 个非 fastjson 版本 → dev |
-| dam/lps | `6ddd9e3b` | `fastjson.version` → feature（2.0.66）；16 个非 fastjson 版本 → dev |
-| dam/tds | `9d45bcbd` | 无冲突 |
-| dap/bds | `f01044a5` | 无冲突 |
-| dap/hover | `42aff29b` | 3 个非 fastjson 版本 → dev |
-| support/brg | `3b57af10` | 无冲突 |
-| support/cbg | `b1daf8b1` | 无冲突 |
-| support/ccs | `f109b68c` | 无冲突 |
-| support/chg | `90e9ad49` | 无冲突 |
-| support/clg | `7b9bec36` | 无冲突 |
-| support/cns | `e79d7508` | 1 个非 fastjson 版本 → dev |
-| support/css | `d0535926` | 3 个非 fastjson 版本 → dev |
-| support/fms | `d77312ab` | 1 个非 fastjson 版本 → dev |
-| support/goa | `9ffc7e88` | `sole.version` → feature（1.0.28-sole-RELEASE）；4 个非 fastjson 版本 → dev |
-| support/goc | `53e9d212` | 无冲突 |
-| support/goh | `95a2c3a6` | 1 个非 fastjson 版本 → dev |
+| 项目 | merge commit | 冲突处理                                                                                           |
+|---|---|------------------------------------------------------------------------------------------------|
+| acc/ams | `b864c27d` | `sole.version` → feature（1.0.28-sole-RELEASE）                                                  |
+| acc/lcs | `6cedb828` | `sole.version` → feature（1.0.28-sole-RELEASE）；1 个非 fastjson 版本 → dev                           |
+| bop/widek | `95880ce0` | 无冲突                                                                                            |
+| dam/cis | `2f7bed81` | 1 个非 fastjson 版本 → decsv                                                                       |
+| dam/cos | `7f69c943` | 无冲突                                                                                            |
+| dam/hub | `53057ee0` | `fastjson.version` → feature（2.0.66）；1 个非 fastjson 版本 → dev                                    |
+| dam/lps | `6ddd9e3b` | `fastjson.version` → feature（2.0.66）；16 个非 fastjson 版本 → dev                                   |
+| dam/tds | `9d45bcbd` | 无冲突                                                                                            |
+| dap/bds | `f01044a5` | 无冲突                                                                                            |
+| dap/hover | `42aff29b` | 3 个非 fastjson 版本 → dev                                                                         |
+| support/brg | `3b57af10` | 无冲突                                                                                            |
+| support/cbg | `b1daf8b1` | 无冲突                                                                                            |
+| support/ccs | `f109b68c` | 无冲突                                                                                            |
+| support/chg | `90e9ad49` | 无冲突                                                                                            |
+| support/clg | `7b9bec36` | 无冲突                                                                                            |
+| support/cns | `e79d7508` | 1 个非 fastjson 版本 → dev                                                                         |
+| support/css | `d0535926` | 3 个非 fastjson 版本 → dev                                                                         |
+| support/fms | `d77312ab` | 1 个非 fastjson 版本 → dev                                                                         |
+| support/goa | `9ffc7e88` | `sole.version` → feature（1.0.28-sole-RELEASE）；4 个非 fastjson 版本 → dev                           |
+| support/goc | `53e9d212` | 无冲突                                                                                            |
+| support/goh | `95a2c3a6` | 1 个非 fastjson 版本 → dev                                                                         |
 | support/gos | `66e61659`（fastjson）+ `792a3fae`（nacos 配置） | `66e61659`：`sole.version` → feature（1.0.28-sole-RELEASE）、1 个非 fastjson 版本 → dev；`792a3fae`：无冲突 |
-| support/mail-support | `e88c7e6f` | 1 个非 fastjson 版本 → dev |
-| support/trs | `9cccd6e7` | 无冲突 |
-| support/ics | `0c6b090` | 无冲突 |
+| support/mail-support | `e88c7e6f` | 1 个非 fastjson 版本 → dev                                                                         |
+| support/trs | `9cccd6e7` | 无冲突                                                                                            |
+| support/ics | `0c6b090` | 无冲突                                                                                            |
 
 ## 7. dev 环境部署记录（ETTI）
 
