@@ -1,0 +1,26 @@
+name: widek-svc
+path: /Users/zhaoxin/code/inner/widek/widek-svc
+git_root: /Users/zhaoxin/code/inner/widek
+profile: java-maven
+jdk: 8
+
+commands:
+  L1: mvn -pl widek-svc test -Dtest={extra}
+  L2: mvn -pl widek-svc -am test
+  L4: mvn -pl widek-svc test
+
+forbidden_paths:
+  - "**/application-prd*.yml"
+  - "**/application-prd*.yaml"
+  - .env*
+  - "**/*.pem"
+  - "**/*.key"
+
+sensitive_paths:
+  - "**/db/**"
+  - "**/pom.xml"
+  - widek-svc/src/main/resources/**
+
+known_baseline: {}
+
+state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/widek-svc

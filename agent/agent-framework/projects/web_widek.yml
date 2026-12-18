@@ -1,0 +1,32 @@
+name: web_widek
+path: /Users/zhaoxin/code/inner/web_widek
+git_root: /Users/zhaoxin/code/inner/web_widek
+profile: node-vue
+package_manager: npm
+
+commands:
+  L1: npm run test:unit -- {extra}
+  L2: npm run test:unit
+  L3: npm run build:stage
+  L4: npm run test:unit
+
+forbidden_paths:
+  - "**/.env.production*"
+  - "**/.env.prd*"
+  - .env*
+  - dist/**
+  - node_modules/**
+  - "**/*.pem"
+  - "**/*.key"
+
+sensitive_paths:
+  - package.json
+  - package-lock.json
+  - yarn.lock
+  - "**/vue.config.js"
+  - "**/babel.config.js"
+  - src/icons/**
+
+known_baseline: {}
+
+state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/web_widek

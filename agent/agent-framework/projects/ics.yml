@@ -1,0 +1,32 @@
+name: ics
+path: /Users/zhaoxin/code/inner/ics
+git_root: /Users/zhaoxin/code/inner/ics
+profile: java-maven
+jdk: 21
+
+commands:
+  L1: ./mvnw -pl ics-service test -Dtest={extra}
+  L2: ./mvnw -pl ics-service -am test
+  L4: ./mvnw -pl ics-service test
+
+forbidden_paths:
+  - docs/superpowers/**
+  - "**/application-prd*.yml"
+  - "**/application-prd*.yaml"
+  - .env*
+  - "**/*.pem"
+  - "**/*.key"
+
+sensitive_paths:
+  - "**/db/sql/**"
+  - "**/pom.xml"
+  - ics-service/src/main/resources/prompt/**
+
+known_baseline:
+  # docs/verification/2026-09-21-cs-ai-v2.md：全量回归 112 项中有 16 项既有失败/错误
+  # 涉及 ReplyControllerTest / AiStatsControllerTest / Zk34CompatibilitySmokeTest /
+  # KbSceneRepositoryModuleTest / FundPhoneVariableIntegrationTest / HudarongAcceptanceTest /
+  # ReplyGenerateServiceTest / SceneProfileRoutingIntegrationTest / RecommendPersisterTest
+  note: 既有失败测试需先修复或显式隔离，L4 才能作为通过证据
+
+state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/ics

@@ -1,8 +1,9 @@
-# Checkpoint T<编号>
+# Checkpoint <REQ-ID>/T<编号>
 
 > 一片活结束就写一条。这是给"三天后的自己"和"下一个 agent"看的。
 
-- 条目：T<编号>
+- 条目：<REQ-ID>/T<编号>
+- 需求 ID：<REQ-ID>
 - 提交：`<sha>`
 - 时间：<YYYY-MM-DD HH:MM>
 - 结论：**通过 / 部分通过 / 未通过**
