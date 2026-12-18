@@ -32,7 +32,7 @@ posint MAX "$MAX"
 posint STALL "$STALL"
 
 [ -n "$PROJECT" ] || die "缺少 PROJECT 环境变量（如 PROJECT=<project>）"
-[ -n "$REQ" ] || die "缺少 REQ 环境变量（如 REQ=REQ-20261218-01）"
+[ -n "$REQ" ] || die "缺少 REQ 环境变量（如 REQ=REQ-YYYYMMDD-NN）"
 [ -n "$AGENT_CMD" ] || die "缺少 AGENT_CMD 环境变量（填任意支持 stdin prompt 的 agent CLI）"
 
 PLAN="$FRAMEWORK_DIR/state/$PROJECT/$REQ/plan.md"

@@ -1,7 +1,7 @@
 # 项目配置（集中管理）
 
 每个项目一份 `<name>.yml`，放在本目录；**各项目仓库内不放框架文件**。
-`scripts/af`（后续接入）按项目名读取这里：`af <command> <name>`。
+`scripts/af` 按项目名读取这里：`af <command> <project>`。
 项目仓库内不落任何框架/状态文件；状态集中放在 `../state/<name>/`。
 同一需求跨项目时，各项目使用相同的 `state/<project>/<REQ-ID>/` 目录名，用 `af req <REQ-ID>` 汇总查看。
 
@@ -11,7 +11,7 @@
 | --- | --- |
 | `name` | 项目名（命令里用） |
 | `path` | 项目工作目录（命令默认 cwd） |
-| `git_root` | git 仓库根（多模块时 `path` 可能只是子目录，如 widek-svc） |
+| `git_root` | git 仓库根（多模块时 `path` 可能只是子目录） |
 | `skills.dev` | 可选：开发阶段外部 skill（如 `backend-service-feature-development`），af prompt/doctor 会带入校验；按它的流程生成代码/测试源码与 dev SQL/Nacos |
 | `skills.test` | 可选：测试执行/验收集成的外部 skill（如 `backend-service-autotest`），af prompt 会带入；应用其命令后用 `af record` 落证据 |
 | `profile` | 对应 `profiles/<profile>.md`，`af prompt` 自动注入技术栈规则（如 `java-spring` / `node-vue`） |
@@ -31,14 +31,19 @@
 
 ```bash
 scripts/af list
-scripts/af doctor ics            # 预检配置/路径/状态/命令/JDK
-scripts/af new REQ-20261218-01 ics css   # 在指定项目下创建需求目录
-scripts/af next ics --req REQ-20261218-01
-scripts/af prompt ics css --req REQ-20261218-01
-scripts/af verify ics L1 --req REQ-20261218-01 --extra ReplyAppServiceRegenerateTest
-scripts/af gate ics css --req REQ-20261218-01
-scripts/af req REQ-20261218-01   # 跨项目查看需求任务与证据
-scripts/af signoff ics --req REQ-20261218-01   # 自动模式：gate 通过后勾选 - [x]
+scripts/af doctor <project...>                       # 预检配置/路径/状态/命令/profile/skills/JDK
+scripts/af new REQ-YYYYMMDD-NN <project-a> <project-b>
+scripts/af next <project> --req REQ-YYYYMMDD-NN
+scripts/af prompt <project...> --req REQ-YYYYMMDD-NN
+scripts/af lint <project> --req REQ-YYYYMMDD-NN
+scripts/af verify <project> L1 --req REQ-YYYYMMDD-NN --extra <Test>
+scripts/af record <project> L2 --req REQ-YYYYMMDD-NN --cmd "..." --log <file> --exit-code 0 --source <skill>
+scripts/af gate <project...> --req REQ-YYYYMMDD-NN
+scripts/af signoff <project...> --req REQ-YYYYMMDD-NN
+scripts/af converge <project...> --req REQ-YYYYMMDD-NN
+scripts/af block <project> --req REQ-YYYYMMDD-NN --reason "..."
+scripts/af req REQ-YYYYMMDD-NN
+scripts/af clean [--days 30] [--dry-run]
 ```
 
 ## 验收层约定

@@ -3,7 +3,7 @@
 把下面几行贴给任意 agent 会话（OpenCode / Codex / Claude Code / Cursor 等，替换尖括号内容）即可，不需要另写 runner：
 
 ```text
-按 /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/AGENTS.md 的「自动模式」执行：
+按 <agent-framework 路径>/AGENTS.md 的「自动模式」执行：
 技术方案：<方案文档绝对路径或仓库相对路径>
 需求 ID：<REQ-YYYYMMDD-NN，如 REQ-20261219-01>
 涉及项目：<project1> <project2>

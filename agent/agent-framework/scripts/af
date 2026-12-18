@@ -115,7 +115,7 @@ def resolve_targets(targets: list[str], req_opt: str | None) -> list[tuple[dict,
         sys.exit("一次只能处理一个需求 ID")
     req = req_opt or (reqs[0] if reqs else None)
     if req and not REQ_RE.fullmatch(req):
-        sys.exit(f"需求 ID 格式不合法: {req}（示例: REQ-20261218-01）")
+        sys.exit(f"需求 ID 格式不合法: {req}（示例: REQ-YYYYMMDD-NN）")
     if not projects and not req:
         sys.exit("请指定项目名和/或需求 ID")
     if req:
@@ -1223,7 +1223,7 @@ def cmd_req(args) -> int:
         return 0
     rid = args.req_id
     if not REQ_RE.fullmatch(rid):
-        sys.exit(f"需求 ID 格式不合法: {rid}（示例: REQ-20261218-01）")
+        sys.exit(f"需求 ID 格式不合法: {rid}（示例: REQ-YYYYMMDD-NN）")
     matched = False
     for name in available_projects():
         cfg = load_project(name)
