@@ -22,7 +22,7 @@
 
 1. 读技术方案、`projects/<project>.yml`、`templates/plan.md`、`templates/task-card.md`。
 2. 执行 `scripts/af new <REQ-ID> <projects...>`（已存在则复用，不覆盖已有 plan）。
-3. 根据方案给每个参与项目写 `state/<project>/<REQ-ID>/plan.md`，复杂任务补 `tasks/Txx.md`；每个任务必须含「判定证据」、只改范围、依据；跨项目按契约/依赖顺序排列（如先改共享契约/公共库，再改依赖方）。
+3. 根据方案给每个参与项目写 `state/<project>/<REQ-ID>/plan.md`，复杂任务补 `tasks/Txx.md`；每个任务必须含「判定证据」、只改范围、依据；跨项目按契约/依赖顺序排列（如先改共享契约/公共库，再改依赖方）。写完执行 `scripts/af lint <project> --req <REQ-ID>`，不通过先修 plan 再开工。
 4. 对每个项目逐个未勾选任务执行以下循环：
    - 读 `scripts/af next <project> --req <REQ-ID>` / `scripts/af prompt <project> --req <REQ-ID>`；
    - 实现改动（只改允许范围）；
@@ -30,7 +30,7 @@
    - 按 `templates/checkpoint.md` 写 `checkpoints/T<编号>.md`（写明 `自动模式`、缺口和风险）；
    - 跑 `scripts/af gate <project> --req <REQ-ID>`：
      - 通过 → 执行 `scripts/af signoff <project> --req <REQ-ID>` 自动勾选 `- [x]`，进入下一个任务；
-     - 失败 → 根据 gate/测试输出修复并最多重试 2 次；仍失败则保留 `- [ ]`，标记 blocked，停止并输出原因汇总。
+     - 失败 → 根据 gate/测试输出修复并最多重试 2 次；仍失败则保留 `- [ ]`，执行 `scripts/af block <project> --req <REQ-ID> --reason "<阻塞原因>"` 落盘，停止并输出原因汇总。
 5. 全部项目完成或 blocked 时输出汇总：改动文件、证据路径、未解决缺口/阻塞原因；不 push。是否 `git commit` 按用户本轮指令（默认不提交，除非用户明确要求）。
 6. 自动模式也不能放宽验收：禁止删测试、跳过用例、伪造结论；真实环境/发布版本验证需要时直接标 blocked 交给人。
 

@@ -276,6 +276,43 @@ def evidence_mark(md: Path) -> str:
     return "记录"
 
 
+def layer_of_evidence(md: Path, task_id: str) -> str | None:
+    m = re.match(r"^" + re.escape(safe_id(task_id)) + r"-(L[1245])-", md.name)
+    return m.group(1) if m else None
+
+
+def latest_evidence_by_layer(ckdir: Path, task_id: str) -> dict[str, Path]:
+    """每个验收层只看最新一份证据（无论通过与否）。"""
+    latest: dict[str, Path] = {}
+    if not ckdir.is_dir():
+        return latest
+    for f in sorted(ckdir.glob(f"{safe_id(task_id)}-L*.md")):
+        layer = layer_of_evidence(f, task_id)
+        if layer:
+            latest[layer] = f
+    return latest
+
+
+def parse_task_blocks(plan_text: str) -> list[dict]:
+    """解析「已知缺口」之前的任务条目及缩进正文。"""
+    blocks: list[dict] = []
+    current = None
+    for line in plan_text.splitlines():
+        if line.startswith("## ") and "已知缺口" in line:
+            break
+        m = re.match(r"^\s*- \[([ xX])\]\s+\*\*([^*]+)\*\*", line)
+        if m:
+            current = {"checked": m.group(1).lower() == "x", "id": m.group(2).strip(), "body": ""}
+            blocks.append(current)
+            continue
+        if current is not None:
+            if line.startswith(" ") or line.startswith("\t") or line.strip() == "":
+                current["body"] += line + "\n"
+            else:
+                current = None
+    return blocks
+
+
 # ---------------- commands ----------------
 
 def cmd_list(_args) -> int:
@@ -513,12 +550,25 @@ def cmd_doctor(args) -> int:
     return 1 if fail else 0
 
 
+def checkpoint_problem(manual: Path) -> tuple[bool, bool]:
+    """返回 (是否存在严重问题, 是否部分通过)。"""
+    text = manual.read_text(encoding="utf-8", errors="ignore")
+    if "未通过" in text:
+        return True, False
+    missing = [sec for sec in ["改了什么", "怎么验的", "验证边界", "剩余风险"] if sec not in text]
+    if missing:
+        print(f"  FAIL: checkpoint 缺少必填段: {', '.join(missing)}")
+        return True, False
+    return False, "部分通过" in text
+
+
 def gate_one(cfg: dict, req: str) -> bool:
     name = cfg["name"]
     rdir = state_dir_of(cfg) / req
     print(f"== gate {name}/{req} ==")
     ok = True
     tid, _, unchecked = latest_task(cfg, req)
+    partial = False
     if not tid:
         print("  FAIL: plan 没有任务条目")
         ok = False
@@ -528,21 +578,27 @@ def gate_one(cfg: dict, req: str) -> bool:
             print("  FAIL: plan 中该任务缺少「判定证据」")
             ok = False
         ckdir = rdir / "checkpoints"
-        ckpts = sorted(ckdir.glob(f"{safe_id(tid)}-*.md")) if ckdir.exists() else []
-        passed = [f for f in ckpts if evidence_mark(f) == "通过"]
-        if not passed:
-            print("  FAIL: 没有该任务通过的验收证据（先跑 af verify）")
-            ok = False
-        else:
-            latest = passed[-1]
-            print(f"  证据: 通过（{len(passed)} 份，最新 {latest.name}）")
-            required = cfg.get("required_layers") or ["L1"]
-            for layer in required:
-                if not any(f.name.startswith(f"{safe_id(tid)}-{layer}-") for f in passed):
-                    print(f"  FAIL: 缺少必需验收层 {layer} 的通过证据")
-                    ok = False
-            ev_mtime = latest.stat().st_mtime
-            files = changed_files(cfg)
+        by_layer = latest_evidence_by_layer(ckdir, tid)
+        required = cfg.get("required_layers") or ["L1"]
+        for layer in required:
+            latest = by_layer.get(layer)
+            if latest is None:
+                print(f"  FAIL: 没有任何 {layer} 验收证据（先跑 af verify）")
+                ok = False
+                continue
+            mark = evidence_mark(latest)
+            if mark != "通过":
+                print(f"  FAIL: 最新 {layer} 证据不是通过（{latest.name} -> {mark}），不能用旧通过证据")
+                ok = False
+        # 所有层里存在通过证据时也提示
+        passed = [f for layer, f in by_layer.items() if evidence_mark(f) == "通过"]
+        if passed:
+            latest = max(passed, key=lambda x: x.name)
+            print(f"  证据: 最新通过 {latest.name}（共 {len(passed)} 层通过）")
+        # 新鲜度：以所有通过证据中最新的文件时间为准
+        files = changed_files(cfg) if tid else []
+        if passed:
+            ev_mtime = max(f.stat().st_mtime for f in passed)
             stale = []
             for f in files:
                 p = Path(str(cfg.get("git_root") or cfg.get("path"))) / f
@@ -553,18 +609,18 @@ def gate_one(cfg: dict, req: str) -> bool:
                 for f in stale[:10]:
                     print(f"    - {f}")
                 ok = False
+        # 人工 checkpoint
+        if tid:
             manual = ckdir / f"{safe_id(tid)}.md"
             if not manual.exists():
                 print(f"  FAIL: 缺少人工 checkpoint: {manual}")
                 ok = False
             else:
-                text = manual.read_text(encoding="utf-8", errors="ignore")
-                if "未通过" in text:
-                    print("  FAIL: 人工 checkpoint 结论为未通过")
+                bad, partial = checkpoint_problem(manual)
+                if bad:
                     ok = False
-                elif "部分通过" in text:
-                    print("  WARN: 人工 checkpoint 结论为部分通过（记录缺口后再签字）")
-    files = changed_files(cfg) if tid else []
+                elif partial:
+                    print("  WARN: 人工 checkpoint 结论为部分通过（gate 仍需人工/--allow-partial 确认）")
     forbidden = sorted({f for pat in (cfg.get("forbidden_paths") or [])
                         for f in files if path_matches(f, pat)})
     sensitive = sorted({f for pat in (cfg.get("sensitive_paths") or [])
@@ -581,14 +637,15 @@ def gate_one(cfg: dict, req: str) -> bool:
     if not files:
         print("  工作区无未提交改动（或非 git 仓库）")
     print(f"  结论: {'通过' if ok else '未通过'}")
-    return ok
+    return ok, partial
 
 
 def cmd_gate(args) -> int:
     pairs = resolve_targets(args.targets, args.req)
     all_ok = True
     for cfg, req in pairs:
-        all_ok = gate_one(cfg, req) and all_ok
+        ok, _ = gate_one(cfg, req)
+        all_ok = ok and all_ok
     return 0 if all_ok else 1
 
 
@@ -597,9 +654,13 @@ def cmd_signoff(args) -> int:
     pairs = resolve_targets(args.targets, args.req)
     all_ok = True
     for cfg, req in pairs:
-        ok = gate_one(cfg, req)
+        ok, partial = gate_one(cfg, req)
         if not ok:
             print(f"[{cfg['name']}] gate 未通过，不勾选 plan")
+            all_ok = False
+            continue
+        if partial and not args.allow_partial:
+            print(f"[{cfg['name']}] checkpoint 为部分通过，默认不自动签字（需人工或显式 --allow-partial）")
             all_ok = False
             continue
         tid, _, unchecked = latest_task(cfg, req)
@@ -628,6 +689,89 @@ def cmd_signoff(args) -> int:
             continue
         p.write_text(new_text, encoding="utf-8")
         print(f"[{cfg['name']}] 已勾选 {tid} -> {p}")
+    return 0 if all_ok else 1
+
+
+def cmd_lint(args) -> int:
+    pairs = resolve_targets(args.targets, args.req)
+    all_ok = True
+    for cfg, req in pairs:
+        name = cfg["name"]
+        plan = read_plan(cfg, req)
+        print(f"== lint {name}/{req} ==")
+        if not plan:
+            print("  FAIL: plan.md 不存在或为空")
+            all_ok = False
+            continue
+        if not re.search(r"^## ", plan, re.M):
+            print("  FAIL: plan.md 缺少 Markdown 分段")
+            all_ok = False
+        if "## 已知缺口" not in plan:
+            print("  WARN: plan.md 缺少 ## 已知缺口 分段")
+        blocks = parse_task_blocks(plan)
+        if not blocks:
+            print("  FAIL: plan.md 没有任何任务条目（- [ ] **Txx**）")
+            all_ok = False
+        seen = set()
+        for b in blocks:
+            tid = b["id"]
+            if tid in seen:
+                print(f"  FAIL: 任务编号重复: {tid}")
+                all_ok = False
+            seen.add(tid)
+            if not REQ_RE.fullmatch(tid) and not re.fullmatch(r"[A-Za-z0-9._/-]+", tid):
+                print(f"  FAIL: 任务编号不合法: {tid}")
+                all_ok = False
+            body = b["body"]
+            missing = [k for k in ["判定证据", "只改", "依据"] if k not in body]
+            if "允许改" in body and "只改" in missing:
+                missing.remove("只改")
+            if missing:
+                print(f"  FAIL: 任务 {tid} 缺少字段: {', '.join(missing)}")
+                all_ok = False
+        print(f"  任务数: {len(blocks)}")
+    return 0 if all_ok else 1
+
+
+def cmd_block(args) -> int:
+    pairs = resolve_targets(args.targets, args.req)
+    if not args.reason.strip():
+        sys.exit("必须用 --reason 提供阻塞原因")
+    all_ok = True
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for cfg, req in pairs:
+        name = cfg["name"]
+        rdir = state_dir_of(cfg) / req
+        tid, _, _ = latest_task(cfg, req)
+        tid = args.task or tid or "REQ"
+        reason = " ".join(args.reason.splitlines()).strip()
+        p = plan_path(cfg, req)
+        if not p.exists():
+            print(f"[{name}] plan.md 不存在，无法记录 blocked")
+            all_ok = False
+            continue
+        text = p.read_text(encoding="utf-8")
+        line = f"- [ ] **BLOCKED-{safe_id(tid)}-{stamp}** 阻塞 {tid}：{reason}\n"
+        idx = text.find("## 已知缺口")
+        if idx < 0:
+            text = text.rstrip() + "\n\n## 已知缺口\n\n" + line
+        else:
+            after = text[idx:]
+            end = after.find("\n---")
+            insert_at = idx + len(after) if end < 0 else idx + end
+            text = text[:insert_at].rstrip() + "\n" + line + "\n" + text[insert_at:]
+        p.write_text(text, encoding="utf-8")
+        blocked_ck = rdir / "checkpoints" / f"{safe_id(tid)}-blocked-{stamp}.md"
+        blocked_ck.parent.mkdir(parents=True, exist_ok=True)
+        blocked_ck.write_text(
+            f"# 阻塞记录 {name}/{req}\n\n"
+            f"- 时间: {datetime.datetime.now().isoformat(timespec='seconds')}\n"
+            f"- 任务: {tid}\n"
+            f"- 阻塞原因: {reason}\n"
+            f"- 下一步: 需要人工/环境确认后重跑 `af verify {name} Lx --req {req}`\n",
+            encoding="utf-8",
+        )
+        print(f"[{name}] 已记录 blocked {tid}: {blocked_ck}")
     return 0 if all_ok else 1
 
 
@@ -712,7 +856,20 @@ def main() -> int:
     p.add_argument("targets", nargs="+")
     p.add_argument("--req", help="指定需求 ID")
     p.add_argument("--task", help="指定任务编号，默认取当前未勾选的第一条")
+    p.add_argument("--allow-partial", action="store_true", help="允许人工 checkpoint 部分通过时自动签字")
     p.set_defaults(func=cmd_signoff)
+
+    p = sub.add_parser("lint", help="校验 plan.md 任务条目字段与编号")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.set_defaults(func=cmd_lint)
+
+    p = sub.add_parser("block", help="记录 blocked 原因到 plan.md 已知缺口和 checkpoint")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.add_argument("--task", help="指定任务编号")
+    p.add_argument("--reason", required=True, help="阻塞原因")
+    p.set_defaults(func=cmd_block)
 
     p = sub.add_parser("req", help="按需求 ID 跨项目汇总（不带参数列出全部）")
     p.add_argument("req_id", nargs="?", default=None)

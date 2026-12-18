@@ -48,7 +48,10 @@ scripts/af prompt ics css --req REQ-20261218-01  # 生成给 AI 的提示词
 scripts/af verify ics L1 --req REQ-20261218-01 --extra ReplyAppServiceRegenerateTest
 scripts/af gate ics css --req REQ-20261218-01    # 门禁：证据通过 + 未触碰禁止路径
 scripts/af req REQ-20261218-01                   # 跨项目查看任务/任务卡/证据
-scripts/af signoff ics css --req REQ-20261218-01 # 自动模式：gate 通过后勾选 - [x]
+scripts/af signoff ics css --req REQ-20261218-01 # 自动模式：gate 通过后勾选 - [x]（部分通过需 --allow-partial）
+scripts/af lint ics --req REQ-20261218-01        # 校验任务条目的判定证据/只改/依据
+scripts/af block ics --req REQ-20261218-01 --reason "等待 SIT 环境"
+python3 -m unittest discover -s tests -v         # agent-framework 自身 CLI 测试
 ```
 
 `af verify` 会写 `checkpoints/T<编号>-<层>-<时间>.md`（摘要）+ `.log`（完整输出）；按项目配置的 `jdk` 自动切换 `JAVA_HOME`，命令里用 `{extra}` 接收 `--extra`。

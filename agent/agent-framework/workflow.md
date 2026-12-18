@@ -36,7 +36,7 @@
 
 ## 3. 验证（agent 跑，人看结论）
 
-用统一 CLI 执行，证据自动落盘到 `state/<project>/<REQ-ID>/checkpoints/`：
+写 plan 后先跑 `scripts/af lint <project> --req <REQ-ID>` 校验条目字段；统一 CLI 执行验收，证据自动落盘到 `state/<project>/<REQ-ID>/checkpoints/`：
 
 ```bash
 scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
@@ -53,7 +53,7 @@ scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
 
 ## 4. 记录（agent）
 
-- 按 `templates/checkpoint.md` 写人工检查点到 `state/<project>/<REQ-ID>/checkpoints/T<编号>.md`：改了什么、怎么验的、没做什么、风险、下一步；
+- 按 `templates/checkpoint.md` 写人工检查点到 `state/<project>/<REQ-ID>/checkpoints/T<编号>.md`：改了什么、怎么验的、验证边界、没做什么、风险、下一步；自动模式无法完成时用 `af block ... --reason ...` 落 blocked；
 - 更新同目录 `plan.md`：`- [ ]` → `- [x]`（等人工签字后或按约定）；
 - 产物：checkpoint + plan 更新 + 提交。
 
