@@ -59,6 +59,8 @@ scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
 - 更新同目录 `plan.md`：`- [ ]` → `- [x]`（等人工签字后或按约定）；
 - 产物：checkpoint + plan 更新 + 提交。
 
+全部任务完成后执行 `scripts/af converge <project> --req <REQ-ID>`：对照「验收标准（AC）」逐条检查任务/通过证据/人工 checkpoint、未决问题和已知缺口；有 Gap 就补任务/修复，全部 `Converged` 才能进入最终评审。
+
 ## 5. 闸门（人）
 
 先跑 `scripts/af gate <project...> --req <REQ-ID>` 看自动检查，再由人确认四件事：

@@ -22,7 +22,7 @@
 
 1. 读技术方案、`projects/<project>.yml`、`templates/plan.md`、`templates/task-card.md`。
 2. 执行 `scripts/af new <REQ-ID> <projects...>`（已存在则复用，不覆盖已有 plan）。
-3. 根据方案给每个参与项目写 `state/<project>/<REQ-ID>/plan.md`，复杂任务补 `tasks/Txx.md`；每个任务必须含「判定证据」、只改范围、依据；跨项目按契约/依赖顺序排列（如先改共享契约/公共库，再改依赖方）。写完执行 `scripts/af lint <project> --req <REQ-ID>`，不通过先修 plan 再开工。
+3. 根据方案给每个参与项目写 `state/<project>/<REQ-ID>/plan.md`：先写「## 验收标准（AC）」列出可验证 AC，再写任务（每个任务必须含「判定证据」、只改范围、依据，并关联 AC，如 `满足：AC1`）；假设/未决问题写到「## 假设与未决问题」（有未决时用 `- [ ]`，解决后改 `[x]`）；复杂任务补 `tasks/Txx.md`；跨项目按契约/依赖顺序排列（如先改共享契约/公共库，再改依赖方）。写完执行 `scripts/af lint <project> --req <REQ-ID>`，不通过先修 plan 再开工。
 4. 对每个项目逐个未勾选任务执行以下循环：
    - 读 `scripts/af next <project> --req <REQ-ID>` / `scripts/af prompt <project> --req <REQ-ID>`；
    - 实现改动（只改允许范围）；
@@ -34,9 +34,10 @@
    - 跑 `scripts/af gate <project> --req <REQ-ID>`：
      - 通过 → 执行 `scripts/af signoff <project> --req <REQ-ID>` 自动勾选 `- [x]`，进入下一个任务；
      - 失败 → 根据 gate/测试输出修复并最多重试 2 次；仍失败则保留 `- [ ]`，执行 `scripts/af block <project> --req <REQ-ID> --reason "<阻塞原因>"` 落盘，停止并输出原因汇总。
-5. 全部项目完成或 blocked 时输出汇总：改动文件、证据路径、未解决缺口/阻塞原因；不 push。`git commit` 按项目配置 `commit.mode` 与用户本轮指令：`manual` 默认不提交；`per_task` 时 `af signoff` 会自动提交本次任务改动；`end` 留到最后人工/统一提交。
-6. 自动模式也不能放宽验收：禁止删测试、跳过用例、伪造结论；真实环境/发布版本验证需要时直接标 blocked 交给人。
-7. 测试执行与验收统一留证据到 `checkpoints/`：项目配置了 `skills.test`（如 `backend-service-autotest`）时按其规则执行并用 `af record` 导入结果；否则用 `af verify`；最终都经 `af gate` 验收。自动部署/ETTI/SIT 同步等不自动做（`autodeploy` 不接入），需要时标 blocked。开发阶段可按项目已有开发流程/文档生成代码与测试源码。
+5. 全部任务完成后对每个项目执行 `scripts/af converge <project> --req <REQ-ID>`：必须输出 `Converged`（所有 AC 被已勾选任务+通过证据覆盖，无未决问题/未关闭已知缺口）；有 Gap 就按缺口补任务/修复并重跑，仍无法收敛则 `af block` 并停止报告。
+6. 全部项目 converge 通过或 blocked 时输出汇总：改动文件、证据路径、未解决缺口/阻塞原因；不 push。`git commit` 按项目配置 `commit.mode` 与用户本轮指令：`manual` 默认不提交；`per_task` 时 `af signoff` 会自动提交本次任务改动；`end` 留到最后人工/统一提交。
+7. 自动模式也不能放宽验收：禁止删测试、跳过用例、伪造结论；真实环境/发布版本验证需要时直接标 blocked 交给人。
+8. 测试执行与验收统一留证据到 `checkpoints/`：项目配置了 `skills.test`（如 `backend-service-autotest`）时按其规则执行并用 `af record` 导入结果；否则用 `af verify`；最终都经 `af gate` 验收。自动部署/ETTI/SIT 同步等不自动做（`autodeploy` 不接入），需要时标 blocked。开发阶段可按项目已有开发流程/文档生成代码与测试源码。
 
 ## 真实性与边界
 

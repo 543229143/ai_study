@@ -73,9 +73,13 @@ state_dir: {self.fw / 'state' / 'test'}
     def _write_plan(self, req="REQ-20260909-01", evidence=True):
         block = f"""# 计划与验收 {req}（test）
 
+## 验收标准（AC）
+
+- **AC1** 改动可验证
+
 ## 任务
 
-- [ ] **T01** 做一个可验证改动
+- [ ] **T01** 做一个可验证改动（满足：AC1）
   - 判定证据：`af verify test L1 --req {req}` → 通过
   - 只改：`src.txt`
   - 依据：单测
@@ -83,6 +87,11 @@ state_dir: {self.fw / 'state' / 'test'}
 ## 已知缺口
 
 - [ ] G01 暂无
+
+## 假设与未决问题
+
+- 假设：无
+- 未决：无
 """
         if not evidence:
             block = block.replace("  - 判定证据：`af verify test L1 --req " + req + "` → 通过\n", "")
@@ -342,6 +351,60 @@ af verify
         r = self.af("doctor", "test")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("缺少 plan.md", r.stdout)
+
+    def test_lint_requires_ac_mapping(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        plan = self._req_dir(req) / "plan.md"
+        txt = plan.read_text(encoding="utf-8")
+        plan.write_text(txt.replace("（满足：AC1）", ""), encoding="utf-8")
+        r = self.af("lint", "test", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("未关联任何 AC", r.stdout)
+        plan.write_text(txt.replace("- **AC1** 改动可验证\n", ""), encoding="utf-8")
+        r = self.af("lint", "test", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("缺少「## 验收标准（AC）」", r.stdout)
+
+    def test_gate_blocks_open_issues(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        self._write_checkpoint(req, conclusion="通过")
+        plan = self._req_dir(req) / "plan.md"
+        txt = plan.read_text(encoding="utf-8")
+        plan.write_text(txt.replace("- 未决：无", "- 未决：\n  - [ ] 反馈时间时区未确认"), encoding="utf-8")
+        self.af("verify", "test", "L1", "--req", req)
+        r = self.af("gate", "test", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("存在未决问题", r.stdout)
+
+    def test_converge_reports_ac_gaps_and_converged(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        self._write_checkpoint(req, conclusion="通过")
+        # unchecked / no evidence -> gap
+        r = self.af("converge", "test", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("AC1: GAP", r.stdout)
+        # sign off via allow-partial? use conclusion 通过 already -> no partial
+        self.af("verify", "test", "L1", "--req", req)
+        # G01 placeholder known gap still unchecked -> converge gap
+        r = self.af("converge", "test", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("已知缺口未关闭", r.stdout)
+        # close known gap and task
+        plan = self._req_dir(req) / "plan.md"
+        txt = plan.read_text(encoding="utf-8").replace("- [ ] G01 暂无", "- [x] G01 暂无")
+        plan.write_text(txt, encoding="utf-8")
+        r = self.af("signoff", "test", "--req", req)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.af("converge", "test", "--req", req)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("AC1: COVERED", r.stdout)
+        self.assertIn("Converged", r.stdout)
 
     def test_verify_rejects_unsafe_extra(self):
         req = "REQ-20260909-01"

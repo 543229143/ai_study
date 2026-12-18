@@ -70,6 +70,11 @@ python3 -m unittest discover -s tests -v         # agent-framework 自身 CLI �
 
 不需要单独写 runner，也不绑定 OpenCode：在任意支持读写文件 + 执行命令的 agent harness（OpenCode / Codex / Claude Code / Cursor 等）里，给出「技术方案路径 + 需求 ID + 涉及项目」，让 agent 按 `AGENTS.md` 的「自动模式」执行即可（模板见 `templates/auto-prompt.md`）。agent 会自动 `af new` → 生成 plan → 逐任务实现 → `af verify` → 写 checkpoint → `af gate` → `af signoff` 勾选，失败有重试上限与 blocked 停止。
 
+## 验收标准 AC 与 converge
+
+- `plan.md` 顶部写「## 验收标准（AC）」（`- **AC1** ...`），每条任务关联 AC（`满足：AC1`）；`## 假设与未决问题` 未勾选的 `- [ ]` 会阻塞 gate；
+- `af lint` 校验 AC 存在、任务关联 AC、任务字段完整；`af converge` 输出每个 AC 是否被已勾选任务+通过证据覆盖，并汇总未决问题/已知缺口，全部覆盖才 `Converged`。
+
 ## Profile 与集成测试
 
 - `projects/<project>.yml` 的 `profile` 指向 `profiles/<profile>.md`；`af prompt` 自动按 profile 加载技术栈规则（`java-spring`、`node-vue`）。全局 `AGENTS.md` 只保留通用原则，不再混入 Spring 细节；

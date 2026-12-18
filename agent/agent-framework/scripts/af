@@ -279,6 +279,65 @@ def evidence_mark(md: Path) -> str:
     return "记录"
 
 
+def section_text(plan_text: str, heading_keyword: str) -> str:
+    lines = plan_text.splitlines()
+    out = []
+    inside = False
+    for line in lines:
+        if re.match(r"^##\s+", line):
+            if inside:
+                break
+            inside = heading_keyword in line
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
+
+
+def parse_ac_ids(plan_text: str) -> list[str]:
+    sec = section_text(plan_text, "验收标准")
+    ids = []
+    for line in sec.splitlines():
+        m = re.match(r"^\s*[-*]\s+(?:\[ \]\s+|\[xX]\s+)?\*\*(AC\d+)\*\*", line)
+        if m and m.group(1) not in ids:
+            ids.append(m.group(1))
+    return ids
+
+
+def parse_open_issues(plan_text: str) -> list[str]:
+    sec = section_text(plan_text, "假设与未决问题")
+    issues = []
+    for line in sec.splitlines():
+        m = re.match(r"^\s*-\s*\[ \]\s+(.+)$", line)
+        if m:
+            issues.append(m.group(1).strip())
+    return issues
+
+
+def parse_known_gaps(plan_text: str) -> list[tuple[str, str]]:
+    lines = plan_text.splitlines()
+    inside = False
+    gaps = []
+    for line in lines:
+        if re.match(r"^##\s+", line):
+            inside = "已知缺口" in line
+            continue
+        if inside:
+            m = re.match(r"^\s*-\s*\[([ xX])\]\s*(.+)$", line)
+            if m and m.group(1).lower() != "x":
+                gaps.append(("", m.group(2).strip()))
+    return gaps
+
+
+def task_ac_refs(block: dict) -> list[str]:
+    body = block.get("body", "")
+    refs = []
+    for ref in re.findall(r"\bAC\d+\b", body):
+        if ref not in refs:
+            refs.append(ref)
+    return refs
+
+
 def layer_of_evidence(md: Path, task_id: str) -> str | None:
     m = re.match(r"^" + re.escape(safe_id(task_id)) + r"-(L[1245])-", md.name)
     return m.group(1) if m else None
@@ -303,9 +362,10 @@ def parse_task_blocks(plan_text: str) -> list[dict]:
     for line in plan_text.splitlines():
         if line.startswith("## ") and "已知缺口" in line:
             break
-        m = re.match(r"^\s*- \[([ xX])\]\s+\*\*([^*]+)\*\*", line)
+        m = re.match(r"^\s*- \[([ xX])\]\s+\*\*([^*]+)\*\*(.*)$", line)
         if m:
-            current = {"checked": m.group(1).lower() == "x", "id": m.group(2).strip(), "body": ""}
+            current = {"checked": m.group(1).lower() == "x", "id": m.group(2).strip(),
+                       "body": m.group(3) + "\n"}
             blocks.append(current)
             continue
         if current is not None:
@@ -449,6 +509,69 @@ def maybe_commit(cfg: dict, req: str, tid: str) -> bool:
         print(r.stdout)
         return False
     return True
+
+
+def cmd_converge(args) -> int:
+    pairs = resolve_targets(args.targets, args.req)
+    all_converged = True
+    for cfg, req in pairs:
+        name = cfg["name"]
+        plan = read_plan(cfg, req)
+        print(f"== converge {name}/{req} ==")
+        if not plan:
+            print("  GAP: plan.md 不存在或为空")
+            all_converged = False
+            continue
+        acs = parse_ac_ids(plan)
+        blocks = parse_task_blocks(plan)
+        issues = parse_open_issues(plan)
+        known = parse_known_gaps(plan)
+        gaps: list[str] = []
+        if not acs:
+            gaps.append("未定义验收标准（AC）")
+        else:
+            required = cfg.get("required_layers") or ["L1"]
+            ckdir = state_dir_of(cfg) / req / "checkpoints"
+            for ac in acs:
+                covering = [b for b in blocks if ac in task_ac_refs(b)]
+                reasons: list[str] = []
+                if not covering:
+                    reasons.append("没有关联任务")
+                for b in covering:
+                    tid = b["id"]
+                    if not b["checked"]:
+                        reasons.append(f"任务 {tid} 未勾选")
+                    by_layer = latest_evidence_by_layer(ckdir, tid)
+                    for layer in required:
+                        ev = by_layer.get(layer)
+                        if ev is None:
+                            reasons.append(f"任务 {tid} 缺 {layer} 证据")
+                        elif evidence_mark(ev) != "通过":
+                            reasons.append(f"任务 {tid} 最新 {layer} 证据未通过（{ev.name}）")
+                    manual = ckdir / f"{safe_id(tid)}.md"
+                    if not manual.exists():
+                        reasons.append(f"任务 {tid} 缺人工 checkpoint")
+                if reasons:
+                    print(f"  {ac}: GAP（{'；'.join(reasons)}）")
+                    gaps.extend([f"{ac}: {r}" for r in reasons])
+                else:
+                    print(f"  {ac}: COVERED（{', '.join(b['id'] for b in covering)}）")
+        for b in blocks:
+            if not task_ac_refs(b):
+                gaps.append(f"任务 {b['id']} 未关联 AC")
+        for it in issues:
+            gaps.append(f"未决问题未关闭: {it}")
+        for _, g in known:
+            gaps.append(f"已知缺口未关闭: {g}")
+        if gaps:
+            print(f"  结论: Gap {len(gaps)}")
+            for g in gaps:
+                print(f"    - {g}")
+            all_converged = False
+        else:
+            print("  结论: Converged")
+    print("\n结果:", "Converged" if all_converged else "存在缺口（Gap）")
+    return 0 if all_converged else 1
 
 
 def cmd_clean(args) -> int:
@@ -903,6 +1026,12 @@ def gate_one(cfg: dict, req: str) -> bool:
                     ok = False
                 elif partial:
                     print("  WARN: 人工 checkpoint 结论为部分通过（gate 仍需人工/--allow-partial 确认）")
+    issues = parse_open_issues(read_plan(cfg, req))
+    if issues:
+        print("  FAIL: 存在未决问题（## 假设与未决问题 中仍有 - [ ]）：")
+        for it in issues:
+            print(f"    - {it}")
+        ok = False
     forbidden = sorted({f for pat in (cfg.get("forbidden_paths") or [])
                         for f in files if path_matches(f, pat)})
     sensitive = sorted({f for pat in (cfg.get("sensitive_paths") or [])
@@ -996,8 +1125,13 @@ def cmd_lint(args) -> int:
         if "## 已知缺口" not in plan:
             print("  WARN: plan.md 缺少 ## 已知缺口 分段")
         blocks = parse_task_blocks(plan)
+        acs = parse_ac_ids(plan)
+        ac_set = set(acs)
         if not blocks:
             print("  FAIL: plan.md 没有任何任务条目（- [ ] **Txx**）")
+            all_ok = False
+        if not acs:
+            print("  FAIL: plan.md 缺少「## 验收标准（AC）」或没有任何 AC 条目（- **AC1** ...）")
             all_ok = False
         seen = set()
         for b in blocks:
@@ -1016,7 +1150,15 @@ def cmd_lint(args) -> int:
             if missing:
                 print(f"  FAIL: 任务 {tid} 缺少字段: {', '.join(missing)}")
                 all_ok = False
-        print(f"  任务数: {len(blocks)}")
+            refs = task_ac_refs(b)
+            if not refs:
+                print(f"  FAIL: 任务 {tid} 未关联任何 AC（正文/判定证据编写 AC 编号，如 满足：AC1）")
+                all_ok = False
+            unknown = [r for r in refs if r not in ac_set]
+            if unknown:
+                print(f"  FAIL: 任务 {tid} 引用了不存在的 AC: {', '.join(unknown)}")
+                all_ok = False
+        print(f"  任务数: {len(blocks)}，验收标准 AC 数: {len(acs)}")
     return 0 if all_ok else 1
 
 
@@ -1141,6 +1283,11 @@ def main() -> int:
     p.add_argument("--exit-code", type=int, default=0, help="外部命令退出码（默认 0）")
     p.add_argument("--source", help="来源流程/技能，例如 backend-service-autotest")
     p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("converge", help="对照验收标准 AC 检查任务/证据/未决问题/缺口")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.set_defaults(func=cmd_converge)
 
     p = sub.add_parser("clean", help="清理过期的自动验收证据（.md/.log，保留人工 checkpoint）")
     p.add_argument("projects", nargs="*")
