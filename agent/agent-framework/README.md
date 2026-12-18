@@ -65,6 +65,14 @@ scripts/af signoff ics css --req REQ-20261218-01 # 自动模式：gate 通过后
 
 不需要单独写 runner，也不绑定 OpenCode：在任意支持读写文件 + 执行命令的 agent harness（OpenCode / Codex / Claude Code / Cursor 等）里，给出「技术方案路径 + 需求 ID + 涉及项目」，让 agent 按 `AGENTS.md` 的「自动模式」执行即可（模板见 `templates/auto-prompt.md`）。agent 会自动 `af new` → 生成 plan → 逐任务实现 → `af verify` → 写 checkpoint → `af gate` → `af signoff` 勾选，失败有重试上限与 blocked 停止。
 
+## 真实性与安全
+
+- 设计/计划只是目标，**测试/真实环境/部署证据**才证明已实现；不得把计划或未跑通的实现写成完成；
+- 本地单测/mock 只能证明本地逻辑；涉及发布、迁移、外部依赖、跨项目联调必须有真实环境证据，没有就标 `blocked`/`未验证`；
+- 授权/范围校验放在服务端/执行边界，不信任模型或文档声明；
+- 同一文件/目录一个写者，不覆盖用户改动；动手前先搜代码；
+- 凭证、真实用户数据、原始客户/模型日志不入 Git；证据 `.log` 分享/入库前先脱敏或截断。
+
 ## 取舍与注意
 
 - `af gate` 已检查：必需验收层（`required_layers`，默认 L1）、证据新鲜度（改晚于证据需重跑）、人工 checkpoint 存在与否、`forbidden_paths`/`sensitive_paths` 范围；

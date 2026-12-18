@@ -49,6 +49,8 @@ scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
 | L4 全量回归 | 合并前跑（注意 known_baseline） |
 | L5 人工 | 页面点一遍 / 看一次日志 |
 
+证据必须匹配层级：L1/L2 的本地测试或 mock 不能替代真实发布、外部依赖联调或面向用户的验收；没有环境/权限时在 checkpoint 标 `未验证`/`blocked`，不要用单测或构建成功冒充。设计/计划文档只描述目标，不能作为"已实现"的证据。
+
 ## 4. 记录（agent）
 
 - 按 `templates/checkpoint.md` 写人工检查点到 `state/<project>/<REQ-ID>/checkpoints/T<编号>.md`：改了什么、怎么验的、没做什么、风险、下一步；
