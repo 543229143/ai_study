@@ -11,7 +11,7 @@
    - `log4j:log4j` ≤ 1.2.17 → 移除；
    - `log4j-core` → **最低 2.17.0**（`log4j-api` 与 core 版本保持一致）；高于 2.17.0 同样满足要求。
 3. **分支**：所有项目统一使用固定分支名 **`feature_261124_fastjson`**，不得按项目另起名称；`sole/framework` 基于 `master`，其余基于 `preview`。
-4. **范围**：清单共 36 个项目。
+4. **范围**：清单共 38 个项目。
 5. **负责人**：见下表。
 6. **完成标准**：分支合入；依赖树生效版本达标；`BOOT-INF/lib` 中 jar 版本达标。
 
@@ -57,6 +57,8 @@
 | 34 | support/mail-support | 赵鑫 | 已部署 | 已部署 |  |
 | 35 | support/trs | 赵鑫 | 已部署 | 已部署 |  |
 | 36 | market/market | 赵鑫 | 已部署 | 已部署 |  |
+| 37 | market/scs | 赵鑫 |  |  | `scs-service` 直接声明 1.2.83 → 2.0.66；已合入 dev/sit，待部署 |
+| 38 | market/sds | 赵鑫 |  |  | 仅经 sole-api 传递；`sds-service` 显式声明 2.0.66；已合入 dev/sit，待部署 |
 
 ## 3. fastjson 升级：场景与技巧
 
@@ -78,7 +80,7 @@
 
 ## 4. 语法清单与兼容性对照
 
-> 数据源：25 个业务仓库 `src/main/java` 静态扫描 + `Sample.java` 在 1.2.75 / 1.2.83 / 2.0.50 / 2.0.66 四个版本下的输出 diff（样例见 `logs/fastjson-sample/`）。
+> 数据源：27 个业务仓库 `src/main/java` 静态扫描 + `Sample.java` 在 1.2.75 / 1.2.83 / 2.0.50 / 2.0.66 四个版本下的输出 diff（样例见 `logs/fastjson-sample/`）。
 
 ### 4.1 语法清单（按类别归并）
 

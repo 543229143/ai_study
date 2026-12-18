@@ -39,11 +39,13 @@
 | 24 | support/ics | preview | `inner/ics` | 2.0.66（service 显式）；`ics-api` fastjson2 2.0.65 | 保持 2.0.0 | 是 | 是（ETTI 构建通过） | `ics-service` 显式声明 `fastjson`/`fastjson2` 2.0.66，覆盖 sole-core 2.0.0 传递的 1.2.83；兼容 css-api 的 1.x 注解；已部署 `xr-ics-service:dev-56`                                                |
 | 25 | support/mail-support | preview | `inner/mail-support` | 2.0.66 | 保持 1.0.21 | 是 | 是 | `mail-support-service` 直接声明 1.2.75→2.0.66                                                                                                                                     |
 | 26 | support/trs | preview | `market/trs` | 2.0.66 | 保持 1.0.22 | 是 | 是 | sole-api + mds-api 并存，`trs-service` 显式声明 `fastjson`/`fastjson2`                                                                                                               |
+| 27 | market/scs | preview | `market/scs` | 2.0.66 | 保持 1.0.22 | 是（代码 0 处引用） | 是 | `scs-service` 直接声明 `1.2.83` → `2.0.66`；已基于 `origin/preview` 建 `feature_261124_fastjson`、commit `634d7a1` 并 push；已合入 dev (`e7c091b`)、sit (`4b0cb99`) 并 push，待部署 |
+| 28 | market/sds | preview | `market/sds` | 2.0.66 | 保持 1.0.22 | 是（代码 0 处引用） | 是 | 仅经 sole-api 传递，`sds-service` 显式声明 `fastjson:2.0.66`；已基于 `origin/preview` 建 `feature_261124_fastjson`、commit `842f81c` 并 push；已合入 dev (`5c327ea`)、sit (`044dbdb`) 并 push，待部署 |
 
 ## 2. 语法清单
 
 > 规则：按「版本 + 语法」去重，一行一条；应用与出现次数另列，便于核对改动覆盖。
-> 扫描范围：25 个业务仓库的 `src/main/java`（ics 0 处引用；`sole/framework` 为框架自身）；出现次数为静态 grep 计数，含极少量注释行。
+> 扫描范围：27 个业务仓库的 `src/main/java`（ics、scs、sds 0 处引用；`sole/framework` 为框架自身）；出现次数为静态 grep 计数，含极少量注释行。
 
 | fastjson 版本 | 语法 / API | 使用应用 | 出现次数 | 备注 |
 |---|---|---|---|---|
@@ -164,6 +166,7 @@
 ### 5.3 其他
 
 - `sole/framework` 升 `1.0.28-sole-RELEASE` 后已 `mvn -DskipTests clean install` 到本地仓库，并已 `mvn -DskipTests clean deploy` 到私服 `nexus.xr.releases`；用干净本地仓库 `dependency:get` 验证可拉取，CI/其他机器不再依赖本地 install。
+- `market/scs`、`market/sds`（2026-12-17 新增）：均基于 `origin/preview` 建 `feature_261124_fastjson`、commit 并 push，且已合入 `dev` 和 `sit` 并 push；`mvn -pl *-service dependency:tree -Dincludes=com.alibaba:fastjson,com.alibaba.fastjson2:fastjson2` 生效 `fastjson:2.0.66` / `fastjson2:2.0.66`，`mvn -DskipTests clean compile` 通过；尚未做 ETTI dev/sit 部署。
 - `ics` 已改为 service 显式 `fastjson`/`fastjson2` 2.0.66；`ics-api` 仍为 fastjson2 2.0.65，代码 0 处 fastjson1 引用。
 - 13 个 `*-api` 模块仍有 1.2.83 传递（cis/cns/css/fms/goh/hub/lps/tds/hover/goc/mail-support/brg/trs），均为库模块，不进 boot jar；其中 cis/cns/css/fms/goh 按规则保持 sole 1.0.22，其余 8 个如需彻底清零可升 sole（tds 需先适配泛型）。
 - log4j 升级另见《外部攻入视角-漏洞处置清单.md》。
@@ -171,6 +174,7 @@
 ## 6. dev 分支合并记录
 
 > 25 个业务仓库的 `feature_261124_fastjson` 已合入 `dev` 并 push；`sole/framework` 不参与。
+> `market/scs`、`market/sds`（2026-12-17 新增）已合入 `dev` 和 `sit` 并 push。
 > 冲突规则：`sole.version`、fastjson 相关版本取 `feature_261124_fastjson`；其它版本取 `dev`。
 
 | 项目 | merge commit | 冲突处理                                                                                           |
@@ -200,6 +204,8 @@
 | support/mail-support | `e88c7e6f` | 1 个非 fastjson 版本 → dev                                                                         |
 | support/trs | `9cccd6e7` | 无冲突                                                                                            |
 | support/ics | `0c6b090` | 无冲突                                                                                            |
+| market/scs | `e7c091b`（dev）+ `4b0cb99`（sit） | 根 `pom.xml` 冲突：`scs.api.version`、`hover.version` 取 dev/sit，fastjson 2.0.66 取 feature |
+| market/sds | `5c327ea`（dev）+ `044dbdb`（sit） | 无冲突                                                                                            |
 
 ## 7. dev 环境部署记录（ETTI）
 

@@ -5,11 +5,11 @@
 
 ## 1. 背景与目标
 
-把 25 个业务仓库（+ `sole/framework`）的 service/boot 模块 `com.alibaba:fastjson` 升级到 **2.0.66**（fastjson1 兼容包，坐标与包名不变），消除 1.2.75 / 1.2.83 的 autoType 反序列化风险；`*-api` 库模块仍保留 1.2.83（库模块，不进 boot jar）。
+把 27 个业务仓库（+ `sole/framework`）的 service/boot 模块 `com.alibaba:fastjson` 升级到 **2.0.66**（fastjson1 兼容包，坐标与包名不变），消除 1.2.75 / 1.2.83 的 autoType 反序列化风险；`*-api` 库模块仍保留 1.2.83（库模块，不进 boot jar）。
 
 ## 2. 范围
 
-- 26 个项目，清单见 §6；实际改造 25 个业务仓库+ `sole/framework`。
+- 28 个项目，清单见 §6；实际改造 27 个业务仓库+ `sole/framework`。
 - 新分支：统一基于远程 **preview** 拉 `feature_261124_fastjson`；`sole/framework` 无 preview，基于 **master**。
 - `support/ics` 使用 sole 2.0.0，保持原版本，service 显式声明 `fastjson`/`fastjson2` 2.0.66。
 
@@ -33,7 +33,7 @@
 
 ## 4. 交付物
 
-1. 25 个业务仓库 + `sole/framework` 的 `feature_261124_fastjson` 分支；已 push 并合入 `dev`，未提 MR。
+1. 27 个业务仓库 + `sole/framework` 的 `feature_261124_fastjson` 分支；已 push 并合入 `dev`，未提 MR（`market/scs`、`market/sds` 已建分支、commit，并已合入 `dev`/`sit` push，待部署）。
 2. 执行记录文档：项目终态表、语法清单、兼容性对照、dev 合并与部署结果。
 3. 每个项目 `dependency:tree`、编译/打包结果。
 
@@ -42,6 +42,8 @@
 > 改造在 `feature_261124_fastjson` 分支执行，完成后合入 `dev`。
 >
 > **执行状态（2026-11-27）**：25 个仓库已完成编译/部署，ics 已部署镜像 `dev-56`。结果见[执行记录 §1/§5/§7](./fastjson升级2.0.66-执行记录.md)。
+>
+> **补充（2026-12-17）**：新增 `market/scs`、`market/sds`，已基于 `origin/preview` 建 `feature_261124_fastjson` 分支、完成改动并 commit：`scs-service` 直接声明 `1.2.83` → `2.0.66`；`sds-service` 仅经 sole-api 传递，按 §7（sole 1.0.22 < 1.0.25）显式声明 `fastjson:2.0.66`。两仓库代码 0 处 fastjson 引用，`dependency:tree` 生效版本为 2.0.66，编译通过；已合入 `dev` 和 `sit` 并 push（scs 根 pom 冲突取 dev/sit 版本，fastjson 取 feature）。
 
 - [x] 1. 逐仓库 `git fetch`，基于 `origin/preview`（`sole/framework` 基于 `origin/master`）建 `feature_261124_fastjson`
 - [x] 2. 有未提交改动的仓库先 `git stash`，记录 stash 名称
@@ -86,6 +88,8 @@
 | 24 | support/ics | preview | `inner/ics` |
 | 25 | support/mail-support | preview | `inner/mail-support` |
 | 26 | support/trs | preview | `market/trs` |
+| 27 | market/scs | preview | `market/scs` |
+| 28 | market/sds | preview | `market/sds` |
 
 ## 7. 升级 sole 的决策规则
 
