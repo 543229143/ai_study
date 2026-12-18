@@ -26,13 +26,17 @@
 4. 对每个项目逐个未勾选任务执行以下循环：
    - 读 `scripts/af next <project> --req <REQ-ID>` / `scripts/af prompt <project> --req <REQ-ID>`；
    - 实现改动（只改允许范围）；
-   - 跑 `scripts/af verify <project> L1 --req <REQ-ID> --extra <Test>`（必要时 L2/L4；按 `required_layers` 和改动范围判断）；
+   - 跑测试并落证据：若项目配置有 `skills.test`（如 `backend-service-autotest`），按该 skill 的规则/命令执行（测试源码由开发阶段生成；执行参数、本地启动、探针等以其输出为准），
+     再用 `scripts/af record <project> <L1|L2|L4> --req <REQ-ID> --cmd "<实际命令>" --log <输出文件> --exit-code <码> --source <skill>` 写入证据；
+     未配置 `skills.test` 时用 `scripts/af verify <project> L1 --req <REQ-ID> --extra <Test>`（必要时 L2/L4；按 `required_layers` 和改动范围判断）；
+     不绕开已配置的测试 skill 自造跑法；skill 报缺测试或源码失败按失败处理，修复后重跑；
    - 按 `templates/checkpoint.md` 写 `checkpoints/T<编号>.md`（写明 `自动模式`、缺口和风险）；
    - 跑 `scripts/af gate <project> --req <REQ-ID>`：
      - 通过 → 执行 `scripts/af signoff <project> --req <REQ-ID>` 自动勾选 `- [x]`，进入下一个任务；
      - 失败 → 根据 gate/测试输出修复并最多重试 2 次；仍失败则保留 `- [ ]`，执行 `scripts/af block <project> --req <REQ-ID> --reason "<阻塞原因>"` 落盘，停止并输出原因汇总。
-5. 全部项目完成或 blocked 时输出汇总：改动文件、证据路径、未解决缺口/阻塞原因；不 push。是否 `git commit` 按用户本轮指令（默认不提交，除非用户明确要求）。
+5. 全部项目完成或 blocked 时输出汇总：改动文件、证据路径、未解决缺口/阻塞原因；不 push。`git commit` 按项目配置 `commit.mode` 与用户本轮指令：`manual` 默认不提交；`per_task` 时 `af signoff` 会自动提交本次任务改动；`end` 留到最后人工/统一提交。
 6. 自动模式也不能放宽验收：禁止删测试、跳过用例、伪造结论；真实环境/发布版本验证需要时直接标 blocked 交给人。
+7. 测试执行与验收统一留证据到 `checkpoints/`：项目配置了 `skills.test`（如 `backend-service-autotest`）时按其规则执行并用 `af record` 导入结果；否则用 `af verify`；最终都经 `af gate` 验收。自动部署/ETTI/SIT 同步等不自动做（`autodeploy` 不接入），需要时标 blocked。开发阶段可按项目已有开发流程/文档生成代码与测试源码。
 
 ## 真实性与边界
 
@@ -72,6 +76,15 @@
 - 不提交任何凭证、私钥、真实用户数据、原始日志。
 - 不擅自改 CI/CD、发布流程、权限配置。
 - 临时文件、试验产物放 `tmp/` 或 `.local/`（需被 gitignore）。
+
+## 测试与集成验证（通用）
+
+- **技术栈规则由 profile 注入**：每个项目 `projects/<project>.yml` 的 `profile` 指向 `profiles/<profile>.md`，`af prompt` 会自动加载（如 Java/Spring 的测试类型、逐类执行、argLine、MockBean 规则在 `profiles/java-spring.md`；前端在 `profiles/node-vue.md`）。没有 profile 的项目按项目 README/既有测试约定执行。
+- **测试类型齐全**：单元/集成/契约测试按 profile 和改动范围补齐；涉及接口/Facade/Controller/API 契约的改动必须有集成或 HTTP/契约测试，不能仅用 mock 单测替代。
+- **不得绕过测试**：不通过改构建/测试配置、新增局部覆盖配置、删测试、放宽断言、跳过用例换通过；具体禁止项见项目 profile。
+- **0 个测试不算通过**：`Tests run: 0`、`No tests found`、`No tests to run` 等一律按失败处理（`af verify` / `af record` 会自动检测并标未通过）。
+- **失败分类处理**：跑法/参数问题（缺隔离/参数/类名错）只改命令重跑；源码问题（断言失败、缺 mock/依赖配置、业务行为与用例不符）停下记录并 `af block`，不改测试换通过；具体分类见 profile。
+- **报告**：checkpoint 的「怎么验的」写清每批命令（或证据路径）、`Tests run / Failures / Errors`、探针/页面状态（如有）；不能只写「测试通过」。
 
 ## 结束每片时必须写
 

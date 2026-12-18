@@ -12,6 +12,7 @@
 | `AGENTS.md` | 给 AI 代理的通用守则（所有项目共用） |
 | `projects/<project>.yml` | 项目差异：路径、JDK、验收命令、禁止/敏感路径、已知基线 |
 | `state/<project>/<REQ-ID>/` | 需求级状态：`plan.md`、`tasks/`、`checkpoints/` |
+| `profiles/<profile>.md` | 技术栈规则（如 `java-spring`、`node-vue`），`af prompt` 按 `projects/*.yml` 的 `profile` 自动注入 |
 | `templates/plan.md` | 需求计划模板（`af new` 复制它） |
 | `templates/task-card.md` / `checkpoint.md` | 任务卡与人工 checkpoint 模板 |
 | `scripts/af` | 统一 CLI：list/new/next/prompt/verify/gate/req/doctor |
@@ -25,7 +26,7 @@
 ```
 state/
 └── <project>/
-    └── <REQ-ID>/              # 如 REQ-20261218-01
+    └── <REQ-ID>/              # 如 REQ-YYYYMMDD-NN
         ├── plan.md            # 该需求在该项目的任务与验收
         ├── tasks/             # 任务卡 T01.md ...
         └── checkpoints/       # T01-L1-<时间>.md/.log（af verify）+ T01.md（人工 checkpoint）
@@ -41,16 +42,17 @@ state/
 cd /Users/zhaoxin/code/ai/ai_study/agent/agent-framework
 
 scripts/af list                                  # 各项目下的需求与当前任务
-scripts/af new REQ-20261218-01 ics css           # 创建需求目录（从 templates/plan.md 复制）
-scripts/af doctor ics css                        # 预检路径/状态/命令/JDK
-scripts/af next ics --req REQ-20261218-01        # 当前任务
-scripts/af prompt ics css --req REQ-20261218-01  # 生成给 AI 的提示词
-scripts/af verify ics L1 --req REQ-20261218-01 --extra ReplyAppServiceRegenerateTest
-scripts/af gate ics css --req REQ-20261218-01    # 门禁：证据通过 + 未触碰禁止路径
-scripts/af req REQ-20261218-01                   # 跨项目查看任务/任务卡/证据
-scripts/af signoff ics css --req REQ-20261218-01 # 自动模式：gate 通过后勾选 - [x]（部分通过需 --allow-partial）
-scripts/af lint ics --req REQ-20261218-01        # 校验任务条目的判定证据/只改/依据
-scripts/af block ics --req REQ-20261218-01 --reason "等待 SIT 环境"
+scripts/af new REQ-YYYYMMDD-NN <project-a> <project-b>           # 创建需求目录（从 templates/plan.md 复制）
+scripts/af doctor <project-a> <project-b>                        # 预检路径/状态/命令/JDK
+scripts/af next <project> --req REQ-YYYYMMDD-NN        # 当前任务
+scripts/af prompt <project-a> <project-b> --req REQ-YYYYMMDD-NN  # 生成给 AI 的提示词
+scripts/af verify <project> L1 --req REQ-... --extra <TestClass>
+scripts/af gate <project-a> <project-b> --req REQ-YYYYMMDD-NN    # 门禁：证据通过 + 未触碰禁止路径
+scripts/af req REQ-YYYYMMDD-NN                   # 跨项目查看任务/任务卡/证据
+scripts/af signoff <project-a> <project-b> --req REQ-YYYYMMDD-NN # 自动模式：gate 通过后勾选 - [x]（部分通过需 --allow-partial）
+scripts/af lint <project> --req REQ-YYYYMMDD-NN        # 校验任务条目的判定证据/只改/依据
+scripts/af block <project> --req REQ-YYYYMMDD-NN --reason "等待 SIT 环境"
+scripts/af record <project> L2 --req REQ-... --cmd "<autotest 实际命令>" --log <日志文件> --exit-code 0 --source backend-service-autotest
 python3 -m unittest discover -s tests -v         # agent-framework 自身 CLI 测试
 ```
 
@@ -67,6 +69,26 @@ python3 -m unittest discover -s tests -v         # agent-framework 自身 CLI �
 ## 自动模式（任意 agent harness）
 
 不需要单独写 runner，也不绑定 OpenCode：在任意支持读写文件 + 执行命令的 agent harness（OpenCode / Codex / Claude Code / Cursor 等）里，给出「技术方案路径 + 需求 ID + 涉及项目」，让 agent 按 `AGENTS.md` 的「自动模式」执行即可（模板见 `templates/auto-prompt.md`）。agent 会自动 `af new` → 生成 plan → 逐任务实现 → `af verify` → 写 checkpoint → `af gate` → `af signoff` 勾选，失败有重试上限与 blocked 停止。
+
+## Profile 与集成测试
+
+- `projects/<project>.yml` 的 `profile` 指向 `profiles/<profile>.md`；`af prompt` 自动按 profile 加载技术栈规则（`java-spring`、`node-vue`）。全局 `AGENTS.md` 只保留通用原则，不再混入 Spring 细节；
+- Spring 项目的测试类型/逐类执行/argLine/禁止绕过细节见 `profiles/java-spring.md`；`isolate_extra: true` 时 `af verify ... --extra A,B` 自动逐类执行；
+- 0 个测试（`Tests run: 0` / `No tests found`）按失败处理；`af verify`/`af record` 自动检测；
+- `commit.mode: manual | per_task | end`（`af signoff` 时 `per_task` 会提交本次任务改动，默认 `manual` 不自动提交）；
+- `af clean [--days 30] [--dry-run]` 清理过期自动证据（保留人工 checkpoint）。
+
+## 测试 skill 接入与部署边界
+
+- 后端项目可在 `projects/<project>.yml` 配：
+  ```yaml
+  skills:
+    test: backend-service-autotest
+  ```
+  `af prompt` 会把该配置带入提示词；自动模式执行测试时按该 skill 的规则/命令执行，再用 `af record <project> <层> --req <REQ-ID> --cmd "..." --log <输出文件> --exit-code <码> --source backend-service-autotest` 把真实命令/日志/结论写入同一份 checkpoints 证据，之后照常 `af gate`/`af signoff`。
+- 未配置 `skills.test` 时用 `af verify` 跑 `projects/<project>.yml` 的 commands。
+- 自动模式只负责需求拆解、代码/测试源码生成、测试证据导入与 `af gate` 验收；**不接入自动部署 skill（autodeploy）**，部署、发版、ETTI、SIT 同步不在自动闭环内，需要时标 blocked 交给人；
+- 项目已有的开发流程/规则可作为 agent 开发阶段参考，但工程证据统一由 `af verify`/`af gate` 产出。
 
 ## 真实性与安全
 

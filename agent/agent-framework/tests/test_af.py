@@ -1,5 +1,7 @@
 import os
+import json
 import shutil
+import time
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,8 @@ class AfTest(unittest.TestCase):
         (self.fw / "scripts" / "af").chmod(0o755)
         shutil.copy2(FW_SRC / "templates" / "plan.md", self.fw / "templates" / "plan.md")
         (self.fw / "AGENTS.md").write_text("# test rules\n", encoding="utf-8")
+        (self.fw / "profiles").mkdir()
+        (self.fw / "profiles" / "test-profile.md").write_text("# PROFILE_SENTINEL\n", encoding="utf-8")
 
         self.proj = self.tmp / "proj"
         self.proj.mkdir()
@@ -39,14 +43,19 @@ class AfTest(unittest.TestCase):
             f"""name: test
 path: {self.proj}
 git_root: {self.proj}
-profile: test
+profile: test-profile
 required_layers: [L1]
+isolate_extra: true
 commands:
   L1: python3 -c "print('ok')"
   L2: python3 -c "import time; time.sleep(2)"
+  L4: >-
+    python3 -c "print('Tests run: 0, Failures: 0, Errors: 0, Skipped: 0')"
 forbidden_paths:
   - secret/**
 sensitive_paths: []
+commit:
+  mode: manual
 state_dir: {self.fw / 'state' / 'test'}
 """, encoding="utf-8")
 
@@ -195,6 +204,144 @@ af verify
         text = md.read_text(encoding="utf-8")
         self.assertIn("结论: 未通过", text)
         self.assertIn("超时", text)
+
+    def test_verify_zero_tests_is_failure(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        r = self.af("verify", "test", "L4", "--req", req)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        md = sorted((self._req_dir(req) / "checkpoints").glob("T01-L4-*.md"))[-1]
+        text = md.read_text(encoding="utf-8")
+        self.assertIn("结论: 未通过", text)
+        self.assertIn("检测到 0 个测试执行", text)
+
+    def test_verify_isolates_multiple_extra_tests(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        r = self.af("verify", "test", "L1", "--req", req, "--extra", "ATest,BTest")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        md = sorted((self._req_dir(req) / "checkpoints").glob("T01-L1-*.md"))[-1]
+        text = md.read_text(encoding="utf-8")
+        self.assertIn("- 批次: 2", text)
+        self.assertIn("### [1/2]", (self._req_dir(req) / "checkpoints" / md.name.replace(".md", ".log")).read_text(encoding="utf-8"))
+
+    def test_record_imports_external_test_evidence(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        self._write_checkpoint(req)
+        log = self.tmp / "autotest.log"
+        log.write_text("Tests run: 3, Failures: 0, Errors: 0, Skipped: 0\n", encoding="utf-8")
+        r = self.af("record", "test", "L2", "--req", req, "--cmd", "mvn test -Dtest=XxxTest",
+                    "--log", str(log), "--exit-code", "0", "--source", "backend-service-autotest")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        md = sorted((self._req_dir(req) / "checkpoints").glob("T01-L2-*.md"))[-1]
+        text = md.read_text(encoding="utf-8")
+        self.assertIn("来源流程: backend-service-autotest", text)
+        self.assertIn("结论: 通过", text)
+        # zero-test log imported must fail
+        zero_log = self.tmp / "zero.log"
+        zero_log.write_text("No tests found\n", encoding="utf-8")
+        r = self.af("record", "test", "L2", "--req", req, "--cmd", "mvn test",
+                    "--log", str(zero_log), "--exit-code", "0", "--source", "backend-service-autotest")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        md = sorted((self._req_dir(req) / "checkpoints").glob("T01-L2-*.md"))[-1]
+        self.assertIn("检测到 0 个测试执行", md.read_text(encoding="utf-8"))
+
+    def test_prompt_loads_profile(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        r = self.af("prompt", "test", "--req", req)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PROFILE_SENTINEL", r.stdout)
+
+    def test_signoff_per_task_commit(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        yml = self.fw / "projects" / "test.yml"
+        yml.write_text(yml.read_text(encoding="utf-8").replace("mode: manual", "mode: per_task"), encoding="utf-8")
+        self._write_plan(req)
+        self._write_checkpoint(req, conclusion="通过")
+        (self.proj / "src.txt").write_text("v2\n", encoding="utf-8")
+        self.af("verify", "test", "L1", "--req", req)
+        r = self.af("signoff", "test", "--req", req)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("commit.mode=per_task", r.stdout)
+        msg = subprocess.check_output(["git", "-C", str(self.proj), "log", "-1", "--format=%s"], text=True).strip()
+        self.assertIn(req, msg)
+        status = subprocess.check_output(["git", "-C", str(self.proj), "status", "--porcelain"], text=True).strip()
+        self.assertEqual(status, "")
+
+    def test_clean_removes_only_old_auto_evidence(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        ck = self._req_dir(req) / "checkpoints"
+        old_md = ck / "T01-L1-20200101-000000.md"
+        old_log = ck / "T01-L1-20200101-000000.log"
+        old_md.write_text("old", encoding="utf-8")
+        old_log.write_text("old", encoding="utf-8")
+        manual = ck / "T01.md"
+        manual.write_text("manual", encoding="utf-8")
+        old_ts = time.time() - 40 * 86400
+        for f in [old_md, old_log, manual]:
+            os.utime(f, (old_ts, old_ts))
+        r = self.af("clean", "test", "--days", "30", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("would remove", r.stdout)
+        self.assertTrue(old_md.exists())
+        r = self.af("clean", "test", "--days", "30")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertFalse(old_md.exists())
+        self.assertFalse(old_log.exists())
+        self.assertTrue(manual.exists())
+
+    def test_state_lock_blocks_concurrent_writer(self):
+        req = "REQ-20260909-01"
+        self.af("new", req, "test")
+        self._write_plan(req)
+        rdir = self._req_dir(req)
+        (rdir / ".lock").write_text(json.dumps(
+            {"pid": os.getpid(), "token": "x", "time": "2026-12-18T00:00:00", "command": "verify"}
+        ), encoding="utf-8")
+        r = self.af("verify", "test", "L1", "--req", req, "--extra", "XTest")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("需求目录被占用", r.stdout)
+        (rdir / ".lock").unlink()
+        r = self.af("verify", "test", "L1", "--req", req, "--extra", "XTest")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_doctor_checks_profile_skills_plan(self):
+        req = "REQ-20260909-01"
+        # 初始：profile 存在、无 skills（WARN）、状态目录空（WARN）=> OK
+        (self.fw / "state" / "test").mkdir(parents=True, exist_ok=True)
+        r = self.af("doctor", "test")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("尚无需求目录", r.stdout)
+        # 缺 profile 文件 -> FAIL
+        (self.fw / "profiles" / "test-profile.md").unlink()
+        r = self.af("doctor", "test")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("profile 文件不存在", r.stdout)
+        # skills.test 为空 -> FAIL
+        yml = self.fw / "projects" / "test.yml"
+        txt = yml.read_text(encoding="utf-8")
+        yml.write_text(txt.replace("profile: test-profile", "profile: test-profile\nskills:\n  test: \"\"")
+                       .replace("profile: test-profile", "profile: test-profile"), encoding="utf-8")
+        # 上面写入时 profile 行被替换了两处? 实际只命中一次；恢复一个有效 profile 文件
+        (self.fw / "profiles" / "test-profile.md").write_text("# P\n", encoding="utf-8")
+        r = self.af("doctor", "test")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("skills.test 未声明或为空", r.stdout)
+        # 去掉坏 skills，建需求目录后删 plan.md -> FAIL
+        yml.write_text(txt, encoding="utf-8")
+        self.af("new", req, "test")
+        (self._req_dir(req) / "plan.md").unlink()
+        r = self.af("doctor", "test")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("缺少 plan.md", r.stdout)
 
     def test_verify_rejects_unsafe_extra(self):
         req = "REQ-20260909-01"

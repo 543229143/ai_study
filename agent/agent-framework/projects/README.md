@@ -12,9 +12,13 @@
 | `name` | 项目名（命令里用） |
 | `path` | 项目工作目录（命令默认 cwd） |
 | `git_root` | git 仓库根（多模块时 `path` 可能只是子目录，如 widek-svc） |
-| `profile` | 技术栈 profile（java-maven / node-vue） |
+| `skills.test` | 可选：测试执行/验收集成的外部 skill（如 `backend-service-autotest`），af prompt 会带入；应用其命令后用 `af record` 落证据 |
+| `profile` | 对应 `profiles/<profile>.md`，`af prompt` 自动注入技术栈规则（如 `java-spring` / `node-vue`） |
+| `commit.mode` | `manual`（默认）/ `per_task`（signoff 通过后自动 commit）/ `end` |
 | `jdk` | 需要的 JDK 版本（仅提示/环境校验用） |
 | `package_manager` | node 用 npm/yarn |
+| `isolate_extra` | 为 true 时 `--extra A,B` 会逐类执行（用于 `@SpringBootTest` 逐类要求） |
+| `allow_zero_tests` | 默认 false：`Tests run: 0`/`No tests found` 按失败（确需无测试时可设 true） |
 | `required_layers` | `af gate` 要求必须通过的验收层（默认 `[L1]`） |
 | `commands` | 各验收层命令（相对 `git_root` 执行；`{extra}` 由 `af verify --extra` 替换） |
 | `forbidden_paths` | 未经人确认禁止改的路径（glob，相对 `git_root`） |
@@ -44,9 +48,4 @@ scripts/af signoff ics --req REQ-20261218-01   # 自动模式：gate 通过后�
 
 ## 当前项目
 
-| 项目 | 路径 | 技术栈 |
-| --- | --- | --- |
-| `ics` | `/Users/zhaoxin/code/inner/ics` | Java 21 / Spring Boot / Maven（`./mvnw`） |
-| `css` | `/Users/zhaoxin/code/inner/css` | Java 8 / Spring / Maven 多模块 |
-| `widek-svc` | `/Users/zhaoxin/code/inner/widek/widek-svc` | Java 8 / Spring / Maven（父工程在 `widek/`） |
-| `web_widek` | `/Users/zhaoxin/code/inner/web_widek` | Vue 2 / Node / npm + Jest |
+由本目录 `projects/*.yml` 自动发现；执行 `scripts/af list` 查看当前已配置项目与需求状态。

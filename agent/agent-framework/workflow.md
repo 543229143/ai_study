@@ -36,7 +36,7 @@
 
 ## 3. 验证（agent 跑，人看结论）
 
-写 plan 后先跑 `scripts/af lint <project> --req <REQ-ID>` 校验条目字段；统一 CLI 执行验收，证据自动落盘到 `state/<project>/<REQ-ID>/checkpoints/`：
+写 plan 后先跑 `scripts/af lint <project> --req <REQ-ID>` 校验条目字段；若项目配置了 `skills.test`（如 `backend-service-autotest`），按该 skill 规则执行测试后用 `af record <project> <层> --req <REQ-ID> --cmd ... --log ... --exit-code ... --source <skill>` 导入证据；否则统一 CLI 执行验收，证据自动落盘到 `state/<project>/<REQ-ID>/checkpoints/`：
 
 ```bash
 scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
@@ -48,6 +48,8 @@ scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
 | L2 集成/模块 | 碰接口/DB/序列化时跑 |
 | L4 全量回归 | 合并前跑（注意 known_baseline） |
 | L5 人工 | 页面点一遍 / 看一次日志 |
+
+测试通过必须看真实执行数量：`Tests run: 0` / `No tests found` 不算通过；多个 `@SpringBootTest` 逐类执行（`isolate_extra: true` + `--extra A,B`）；Facade/Controller/API 契约改动不能只靠 Mockito 单测，具体规则见 `AGENTS.md` 的「测试与集成验证」。
 
 证据必须匹配层级：L1/L2 的本地测试或 mock 不能替代真实发布、外部依赖联调或面向用户的验收；没有环境/权限时在 checkpoint 标 `未验证`/`blocked`，不要用单测或构建成功冒充。设计/计划文档只描述目标，不能作为"已实现"的证据。
 
@@ -101,7 +103,7 @@ scripts/af verify <project> <层> --req <REQ-ID> --extra <TestClass/文件>
 - 有人定期看结果
 
 ```bash
-PROJECT=ics REQ=REQ-20261218-01 AGENT_CMD="<你的 agent CLI>" scripts/loop.sh
+PROJECT=<project> REQ=REQ-YYYYMMDD-NN AGENT_CMD="<你的 agent CLI>" scripts/loop.sh
 ```
 
 否则就手动推。**循环放大的是流程质量，不是模型能力。**

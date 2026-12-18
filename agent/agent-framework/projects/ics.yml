@@ -1,11 +1,14 @@
 name: ics
 path: /Users/zhaoxin/code/inner/ics
 git_root: /Users/zhaoxin/code/inner/ics
-profile: java-maven
+profile: java-spring
+skills:
+  test: backend-service-autotest   # 测试执行/验收遵循该 skill，结果用 af record 落证据
 jdk: 25
 
 # 本机使用 JDK 25 验证（项目 mvnw 仍硬编码 JDK21，故直接用 mvn + 关闭 enforcer + 开启注解处理）
 required_layers: [L1]
+isolate_extra: true   # --extra 传多个测试类时逐个执行（避免多个 @SpringBootTest 同批）
 commands:
   L1: mvn -pl ics-service -am test -Dtest={extra} -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false -Denforcer.skip=true -Dmaven.compiler.proc=full
   L2: mvn -pl ics-service -am test -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false -Denforcer.skip=true -Dmaven.compiler.proc=full
@@ -31,4 +34,6 @@ known_baseline:
   # ReplyGenerateServiceTest / SceneProfileRoutingIntegrationTest / RecommendPersisterTest
   note: 既有失败测试需先修复或显式隔离，L4 才能作为通过证据
 
+commit:
+  mode: manual   # manual | per_task | end
 state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/ics

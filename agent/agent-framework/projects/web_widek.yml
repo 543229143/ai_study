@@ -29,4 +29,6 @@ sensitive_paths:
 
 known_baseline: {}
 
+commit:
+  mode: manual   # manual | per_task | end
 state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/web_widek

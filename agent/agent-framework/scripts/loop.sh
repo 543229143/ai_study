@@ -2,7 +2,7 @@
 # 可选的无值守循环（适配集中需求目录）。
 #
 # 用法：
-#   PROJECT=ics REQ=REQ-20261218-01 AGENT_CMD="<你的 agent CLI>" ./scripts/loop.sh
+#   PROJECT=<project> REQ=REQ-YYYYMMDD-NN AGENT_CMD="<你的 agent CLI>" ./scripts/loop.sh
 #
 # 前置：
 #   - 项目配置存在且需求目录 state/<PROJECT>/<REQ>/plan.md 存在
@@ -31,7 +31,7 @@ posint() {
 posint MAX "$MAX"
 posint STALL "$STALL"
 
-[ -n "$PROJECT" ] || die "缺少 PROJECT 环境变量（如 PROJECT=ics）"
+[ -n "$PROJECT" ] || die "缺少 PROJECT 环境变量（如 PROJECT=<project>）"
 [ -n "$REQ" ] || die "缺少 REQ 环境变量（如 REQ=REQ-20261218-01）"
 [ -n "$AGENT_CMD" ] || die "缺少 AGENT_CMD 环境变量（填任意支持 stdin prompt 的 agent CLI）"
 

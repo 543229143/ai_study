@@ -1,10 +1,13 @@
 name: css
 path: /Users/zhaoxin/code/inner/css
 git_root: /Users/zhaoxin/code/inner/css
-profile: java-maven
+profile: java-spring
+skills:
+  test: backend-service-autotest   # 测试执行/验收遵循该 skill，结果用 af record 落证据
 jdk: 8
 
 required_layers: [L1]
+isolate_extra: true   # --extra 传多个测试类时逐个执行（避免多个 @SpringBootTest 同批）
 commands:
   L1: mvn -pl css-service -am test -Dtest={extra} -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
   L2: mvn -pl css-service -am test
@@ -25,4 +28,6 @@ sensitive_paths:
 known_baseline:
   note: "css-service 全量测试有 4 个既有环境类错误：CssServiceApplicationTests.contextLoads、QiyuSyncJobTest 3 个用例（Failed to load ApplicationContext）"
 
+commit:
+  mode: manual   # manual | per_task | end
 state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/css

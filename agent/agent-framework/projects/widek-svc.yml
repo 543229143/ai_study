@@ -1,10 +1,13 @@
 name: widek-svc
 path: /Users/zhaoxin/code/inner/widek/widek-svc
 git_root: /Users/zhaoxin/code/inner/widek
-profile: java-maven
+profile: java-spring
+skills:
+  test: backend-service-autotest   # 测试执行/验收遵循该 skill，结果用 af record 落证据
 jdk: 8
 
 required_layers: [L1]
+isolate_extra: true   # --extra 传多个测试类时逐个执行（避免多个 @SpringBootTest 同批）
 commands:
   L1: mvn -pl widek-svc -am test -Dtest={extra} -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
   L2: mvn -pl widek-svc -am test
@@ -24,4 +27,6 @@ sensitive_paths:
 
 known_baseline: {}
 
+commit:
+  mode: manual   # manual | per_task | end
 state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/widek-svc

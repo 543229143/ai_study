@@ -9,13 +9,13 @@
 
 常用：
   scripts/af list
-  scripts/af new REQ-20261218-01 ics css
-  scripts/af next ics css --req REQ-20261218-01
-  scripts/af prompt ics css --req REQ-20261218-01
-  scripts/af verify ics css L1 --req REQ-20261218-01 --extra ReplyAppServiceRegenerateTest
-  scripts/af gate ics css --req REQ-20261218-01
-  scripts/af req REQ-20261218-01
-  scripts/af doctor ics css
+  scripts/af new REQ-YYYYMMDD-NN <project-a> <project-b>
+  scripts/af next <project> --req REQ-YYYYMMDD-NN
+  scripts/af prompt <project...> --req REQ-YYYYMMDD-NN
+  scripts/af verify <project> L1 --req REQ-YYYYMMDD-NN --extra <TestClass>
+  scripts/af gate <project...> --req REQ-YYYYMMDD-NN
+  scripts/af req REQ-YYYYMMDD-NN
+  scripts/af doctor <project...>
 
 依赖：python3 + PyYAML。
 """
@@ -23,9 +23,12 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime
 import fnmatch
+import json
 import os
+import uuid
 import re
 import shlex
 import shutil
@@ -107,7 +110,7 @@ def resolve_targets(targets: list[str], req_opt: str | None) -> list[tuple[dict,
         elif REQ_RE.fullmatch(t):
             reqs.append(t)
         else:
-            sys.exit(f"未知目标: {t}（应为项目名或需求 ID，如 ics / REQ-20261218-01）")
+            sys.exit(f"未知目标: {t}（应为项目名或需求 ID，如 <project> / REQ-YYYYMMDD-NN）")
     if len(reqs) > 1 or (req_opt and reqs and req_opt != reqs[0]):
         sys.exit("一次只能处理一个需求 ID")
     req = req_opt or (reqs[0] if reqs else None)
@@ -331,6 +334,152 @@ def cmd_list(_args) -> int:
     return 0
 
 
+class LockBusy(RuntimeError):
+    pass
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def acquire_lock(rdir: Path, command: str) -> str:
+    """创建 state/<project>/<REQ-ID>/.lock，占用则抛 LockBusy（死 pid/超 4h 自动回收）。"""
+    rdir.mkdir(parents=True, exist_ok=True)
+    lock = rdir / ".lock"
+    token = f"{os.getpid()}-{uuid.uuid4().hex[:12]}"
+    for _ in range(2):
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"pid": os.getpid(), "token": token,
+                           "time": datetime.datetime.now().isoformat(timespec="seconds"),
+                           "command": command}, f, ensure_ascii=False)
+            return token
+        except FileExistsError:
+            info = {}
+            try:
+                info = json.loads(lock.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+            pid = int(info.get("pid") or 0)
+            age = time.time() - lock.stat().st_mtime
+            if not _pid_alive(pid) or age > 4 * 3600:
+                print(f"[af] 发现并回收过期锁: {lock}（pid={pid}）")
+                try:
+                    lock.unlink()
+                except FileNotFoundError:
+                    pass
+                continue
+            raise LockBusy(f"需求目录被占用: {lock}（pid={pid}, command={info.get('command')}, time={info.get('time')}）")
+    raise LockBusy(f"无法获取锁: {lock}")
+
+
+def release_lock(rdir: Path, token: str):
+    lock = rdir / ".lock"
+    try:
+        info = json.loads(lock.read_text(encoding="utf-8"))
+        if info.get("token") == token:
+            lock.unlink()
+    except Exception:
+        pass
+
+
+def acquire_locks(pairs: list[tuple[dict, str]], command: str) -> list[tuple[Path, str]] | None:
+    held: list[tuple[Path, str]] = []
+    try:
+        for cfg, req in pairs:
+            rdir = state_dir_of(cfg) / req
+            held.append((rdir, acquire_lock(rdir, command)))
+    except LockBusy as e:
+        for rdir, tok in held:
+            release_lock(rdir, tok)
+        print(f"FAIL: {e}")
+        return None
+    atexit.register(lambda: [release_lock(rdir, tok) for rdir, tok in held])
+    return held
+
+
+def worktree_files(cfg: dict) -> list[str]:
+    root = str(cfg.get("git_root") or cfg.get("path"))
+    files: list[str] = []
+    for cmd in [
+        ["git", "-C", root, "diff", "--name-only"],
+        ["git", "-C", root, "diff", "--cached", "--name-only"],
+        ["git", "-C", root, "ls-files", "--others", "--exclude-standard"],
+    ]:
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
+            files.extend([x.strip() for x in out.splitlines() if x.strip()])
+        except Exception:
+            pass
+    return sorted(set(files))
+
+
+def maybe_commit(cfg: dict, req: str, tid: str) -> bool:
+    mode = (cfg.get("commit") or {}).get("mode", "manual")
+    if mode != "per_task":
+        return True
+    root = str(cfg.get("git_root") or cfg.get("path"))
+    files = worktree_files(cfg)
+    if not files:
+        print(f"[{cfg['name']}] commit.mode=per_task：工作区无改动，跳过 commit")
+        return True
+    forbidden = sorted({f for pat in (cfg.get("forbidden_paths") or [])
+                        for f in files if path_matches(f, pat)})
+    if forbidden:
+        print(f"[{cfg['name']}] commit 中止：改动命中禁止路径 {forbidden}")
+        return False
+    subprocess.run(["git", "-C", root, "add", "--", *files], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    msg = f"feat: {req} {tid}"
+    r = subprocess.run(["git", "-C", root, "commit", "-m", msg], text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(f"[{cfg['name']}] commit.mode=per_task: {msg}")
+    if r.returncode != 0:
+        print(r.stdout)
+        return False
+    return True
+
+
+def cmd_clean(args) -> int:
+    names = args.projects or available_projects()
+    cutoff = datetime.datetime.now().timestamp() - args.days * 86400
+    removed = 0
+    for name in names:
+        cfg = load_project(name)
+        base = state_dir_of(cfg)
+        if not base.is_dir():
+            continue
+        for reqdir in base.iterdir():
+            ck = reqdir / "checkpoints"
+            if not ck.is_dir():
+                continue
+            for f in sorted(ck.iterdir()):
+                if not f.is_file():
+                    continue
+                if not re.match(r"^.+-(L[1245])-.*\.(md|log)$", f.name):
+                    continue
+                if f.stat().st_mtime < cutoff:
+                    if args.dry_run:
+                        print(f"would remove: {f}")
+                    else:
+                        f.unlink()
+                        print(f"removed: {f}")
+                    removed += 1
+    print(f"clean 完成：{'dry-run ' if args.dry_run else ''}{removed} 个过期证据文件（阈值 {args.days} 天）")
+    return 0
+
+
 def cmd_new(args) -> int:
     pairs = resolve_targets(args.targets, None)
     for cfg, req in pairs:
@@ -384,12 +533,23 @@ def cmd_prompt(args) -> int:
     rules = FRAMEWORK / "AGENTS.md"
     out.append("## 通用守则（AGENTS.md）\n")
     out.append(rules.read_text(encoding="utf-8") if rules.exists() else "(缺少 AGENTS.md)\n")
+    seen_profiles = set()
     for cfg, req in pairs:
         name = cfg["name"]
         rdir = state_dir_of(cfg) / req
         out.append(f"\n## 项目配置：{name} / 需求 {req}\n")
         yml = PROJECTS_DIR / f"{name}.yml"
         out.append("```yaml\n" + yml.read_text(encoding="utf-8").strip() + "\n```\n")
+        profile = cfg.get("profile")
+        if profile and profile not in seen_profiles:
+            seen_profiles.add(profile)
+            pfile = FRAMEWORK / "profiles" / f"{profile}.md"
+            out.append(f"### 技术栈 profile：{profile}\n")
+            if pfile.exists():
+                out.append(pfile.read_text(encoding="utf-8").strip())
+            else:
+                out.append(f"(未找到 profile 文件: {pfile}，请补充)")
+            out.append("")
         out.append(f"- 工作目录: `{cfg.get('path')}`")
         out.append(f"- 命令执行目录: `{cfg.get('git_root') or cfg.get('path')}`")
         out.append(f"- 需求状态目录: `{rdir}`\n")
@@ -413,6 +573,36 @@ def cmd_prompt(args) -> int:
     return 0
 
 
+def zero_tests_detected(output: str) -> bool:
+    """识别测试框架“0 个测试也退出 0”的假通过。"""
+    if re.search(r"No tests found", output) or re.search(r"Tests:\s*0 total", output):
+        return True
+    if re.search(r"Tests run:\s*0,\s*Failures:\s*0,\s*Errors:\s*0", output) and not re.search(r"Tests run:\s*[1-9]", output):
+        return True
+    if re.search(r"No tests to run", output) and not re.search(r"Tests run:\s*[1-9]", output):
+        return True
+    if re.search(r"Ran 0 tests", output):
+        return True
+    counts = re.findall(r"Tests run:\s*(\d+)", output)
+    if counts and max(int(c) for c in counts) == 0:
+        return True
+    return False
+
+
+def run_shell_command(raw_cmd: str, cwd: str, env: dict, timeout_s: int) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(shlex.split(raw_cmd), cwd=str(cwd), text=True, env=env, timeout=timeout_s,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return proc.returncode, proc.stdout or ""
+    except subprocess.TimeoutExpired as te:
+        partial = te.stdout or ""
+        if isinstance(partial, bytes):
+            partial = partial.decode("utf-8", "replace")
+        return 124, (partial or "") + f"\n[af] 命令超时（>{timeout_s}s），已终止\n"
+    except Exception as e:
+        return 127, f"[af] 执行失败: {e}\n"
+
+
 def cmd_verify(args) -> int:
     tokens = list(args.targets)
     if not tokens or tokens[-1].upper() not in LAYERS:
@@ -422,6 +612,9 @@ def cmd_verify(args) -> int:
     extra = " ".join(args.extra).strip()
     if extra and not re.fullmatch(r"[A-Za-z0-9_,.$:/@+\-* ]+", extra):
         sys.exit(f"--extra 含非法字符（仅允许测试名/路径等安全字符）: {extra}")
+    locks = acquire_locks(pairs, "verify")
+    if locks is None:
+        return 1
     now = datetime.datetime.now()
     stamp = now.strftime("%Y%m%d-%H%M%S")
     all_ok = True
@@ -432,43 +625,54 @@ def cmd_verify(args) -> int:
             print(f"[{name}] 未配置 {layer} 验收命令，跳过（请检查 projects/{name}.yml）")
             all_ok = False
             continue
-        raw_cmd = str(commands[layer])
-        if "{extra}" in raw_cmd:
-            if not extra:
-                print(f"[{name}] {layer} 命令包含 {{extra}}，请通过 --extra <值> 传入")
-                all_ok = False
-                continue
-            raw_cmd = raw_cmd.replace("{extra}", extra)
-        elif extra:
-            raw_cmd = raw_cmd + " " + extra
+        template = str(commands[layer])
+        if "{extra}" in template and not extra:
+            print(f"[{name}] {layer} 命令包含 {{extra}}，请通过 --extra <值> 传入")
+            all_ok = False
+            continue
+        cases = [extra]
+        if cfg.get("isolate_extra") and extra:
+            parsed = [x for x in re.split(r"[,\s]+", extra) if x]
+            if len(parsed) > 1:
+                cases = parsed
+        cmds: list[str] = []
+        for case in cases:
+            if "{extra}" in template:
+                raw = template.replace("{extra}", case)
+            elif case:
+                raw = template + " " + case
+            else:
+                raw = template
+            cmds.append(raw)
         cwd = Path(cfg.get("git_root") or cfg.get("path"))
         task_id, _ = current_task(cfg, req)
         print(f"\n== [{name}/{req}] {layer} ==")
         print(f"cwd: {cwd}")
-        print(f"cmd: {raw_cmd}")
+        for raw in cmds:
+            print(f"cmd: {raw}")
         if args.dry_run:
             print("(dry-run，不执行)")
             continue
         started = datetime.datetime.now()
-        timeout_s = args.timeout
-        try:
-            proc = subprocess.run(shlex.split(raw_cmd), cwd=str(cwd), text=True,
-                                  env=build_env(cfg), timeout=timeout_s,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            returncode = proc.returncode
-            output = proc.stdout or ""
-        except subprocess.TimeoutExpired as te:
-            returncode = 124
-            partial = te.stdout or ""
-            if isinstance(partial, bytes):
-                partial = partial.decode("utf-8", "replace")
-            output = (partial or "") + f"\n[af] 命令超时（>{timeout_s}s），已终止\n"
-        except Exception as e:
-            returncode = 127
-            output = f"[af] 执行失败: {e}\n"
+        outputs: list[str] = []
+        returncode = 0
+        ok = True
+        for idx, raw in enumerate(cmds):
+            if len(cmds) > 1:
+                outputs.append(f"\n### [{idx + 1}/{len(cmds)}] {raw}\n")
+            rc, out = run_shell_command(raw, str(cwd), build_env(cfg), args.timeout)
+            outputs.append(out)
+            case_ok = rc == 0
+            if case_ok and layer in {"L1", "L2", "L4"} and not cfg.get("allow_zero_tests") and zero_tests_detected(out):
+                outputs.append("[af] 检测到 0 个测试执行，按失败处理\n")
+                case_ok = False
+            if not case_ok:
+                ok = False
+                if returncode == 0:
+                    returncode = rc if rc != 0 else 1
         elapsed = (datetime.datetime.now() - started).total_seconds()
+        output = "".join(outputs)
         print(output, end="" if output.endswith("\n") else "\n")
-        ok = returncode == 0
         all_ok = all_ok and ok
         ckpt_dir = state_dir_of(cfg) / req / "checkpoints"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -480,12 +684,14 @@ def cmd_verify(args) -> int:
         shown = output
         if len(output) > max_chars:
             shown = f"...（前文略，完整日志见 {raw_path}）...\n" + output[-max_chars:]
+        cmd_text = "` ; `".join(cmds)
         md_path.write_text(
             f"# 验收证据 {name}/{req} {layer}\n\n"
             f"- 时间: {now.isoformat(timespec='seconds')}\n"
             f"- 需求 ID: {req}\n"
             f"- cwd: `{cwd}`\n"
-            f"- 命令: `{raw_cmd}`\n"
+            f"- 命令: `{cmd_text}`\n"
+            f"- 批次: {len(cmds)}\n"
             f"- 退出码: {returncode}\n"
             f"- 耗时: {elapsed:.1f}s\n"
             f"- 结论: {'通过' if ok else '未通过'}\n"
@@ -498,6 +704,60 @@ def cmd_verify(args) -> int:
         print("\n(dry-run 结束，未执行命令)")
         return 0
     print("\n结果:", "全部通过" if all_ok else "存在未通过/跳过的项目")
+    return 0 if all_ok else 1
+
+
+def cmd_record(args) -> int:
+    """导入外部流程（如已配置的测试 skill）已执行完成的证据。"""
+    tokens = list(args.targets)
+    if not tokens or tokens[-1].upper() not in LAYERS:
+        sys.exit("用法: af record <project...> <L1|L2|L4|L5> --req <REQ-ID> --cmd '<实际执行的命令>' --log <输出文件> [--exit-code 0] [--source <流程名>]")
+    layer = tokens[-1].upper()
+    pairs = resolve_targets(tokens[:-1], args.req)
+    log_file = Path(args.log)
+    if not log_file.is_file():
+        sys.exit(f"日志文件不存在: {log_file}")
+    output = log_file.read_text(encoding="utf-8", errors="replace")
+    locks = acquire_locks(pairs, "record")
+    if locks is None:
+        return 1
+    now = datetime.datetime.now()
+    stamp = now.strftime("%Y%m%d-%H%M%S")
+    all_ok = True
+    for cfg, req in pairs:
+        name = cfg["name"]
+        returncode = args.exit_code
+        ok = returncode == 0
+        extra_note = ""
+        if ok and layer in {"L1", "L2", "L4"} and not cfg.get("allow_zero_tests") and zero_tests_detected(output):
+            ok = False
+            extra_note = "\n[af] 检测到 0 个测试执行，按失败处理\n"
+            output = output + extra_note
+        ckpt_dir = state_dir_of(cfg) / req / "checkpoints"
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
+        task_id, _ = current_task(cfg, req)
+        label = safe_id(task_id) if task_id else "verify"
+        md_path = ckpt_dir / f"{label}-{layer}-{stamp}.md"
+        raw_path = ckpt_dir / f"{label}-{layer}-{stamp}.log"
+        raw_path.write_text(output, encoding="utf-8")
+        shown = output
+        if len(output) > 6000:
+            shown = f"...（前文略，完整日志见 {raw_path}）...\n" + output[-6000:]
+        src = f"；来源流程: {args.source}" if args.source else ""
+        cmd_line = args.cmd or "(未提供命令)"
+        md_path.write_text(
+            f"# 外部验收证据 {name}/{req} {layer}\n\n"
+            f"- 时间: {now.isoformat(timespec='seconds')}\n"
+            f"- 需求 ID: {req}\n"
+            f"- 命令: `{cmd_line}`{src}\n"
+            f"- 退出码: {returncode}\n"
+            f"- 结论: {'通过' if ok else '未通过'}\n"
+            f"- 完整日志: `{raw_path}`\n\n"
+            f"```text\n{shown.rstrip()}\n```\n",
+            encoding="utf-8",
+        )
+        print(f"[{name}] 证据已写入: {md_path} -> {'通过' if ok else '未通过'}")
+        all_ok = all_ok and ok
     return 0 if all_ok else 1
 
 
@@ -519,17 +779,39 @@ def cmd_doctor(args) -> int:
         dirs = req_dirs(cfg)
         if not base.is_dir():
             warns.append(f"状态目录不存在: {base}（用 af new 创建需求目录）")
+        elif not dirs:
+            warns.append(f"尚无需求目录: {base}（用 af new 创建）")
         print(f"需求目录: {', '.join(d.name for d in dirs) if dirs else '-'}")
+        # profile 与技术栈规则
+        profile = cfg.get("profile")
+        if not profile:
+            warns.append("未配置 profile（af prompt 不会注入技术栈规则）")
+        else:
+            pfile = FRAMEWORK / "profiles" / f"{profile}.md"
+            if pfile.is_file():
+                print(f"profile: {profile} ({pfile})")
+            else:
+                problems.append(f"profile 文件不存在: {pfile}")
+        # 测试 skill 声明
+        skills = cfg.get("skills")
+        if skills is None:
+            warns.append("未声明 skills.test（如不使用外部测试流程可忽略）")
+        elif not isinstance(skills, dict) or not str(skills.get("test") or "").strip():
+            problems.append("skills.test 未声明或为空（应写 test: <skill 名>，或删除 skills 段）")
+        else:
+            print(f"测试 skill: {skills['test']}")
         commands = cfg.get("commands") or {}
         if not commands:
             problems.append("未配置 commands")
         if not (FRAMEWORK / "AGENTS.md").exists():
             problems.append("缺少框架 AGENTS.md")
         for d in dirs:
-            for sub in ["plan.md", "tasks", "checkpoints"]:
-                if not (d / sub).exists():
-                    warns.append(f"{d.name} 缺少 {sub}")
             plan = d / "plan.md"
+            if not plan.exists():
+                problems.append(f"需求目录缺少 plan.md: {d}")
+            for sub in ["tasks", "checkpoints"]:
+                if not (d / sub).is_dir():
+                    warns.append(f"{d.name} 缺少目录 {sub}/")
             if plan.exists() and "## 已知缺口" not in plan.read_text(encoding="utf-8"):
                 warns.append(f"{d.name}/plan.md 缺少标题 ## 已知缺口")
         jdk = cfg.get("jdk")
@@ -652,6 +934,9 @@ def cmd_gate(args) -> int:
 def cmd_signoff(args) -> int:
     """自动模式用：gate 通过后把指定/当前任务勾成 - [x]。"""
     pairs = resolve_targets(args.targets, args.req)
+    locks = acquire_locks(pairs, "signoff")
+    if locks is None:
+        return 1
     all_ok = True
     for cfg, req in pairs:
         ok, partial = gate_one(cfg, req)
@@ -689,6 +974,8 @@ def cmd_signoff(args) -> int:
             continue
         p.write_text(new_text, encoding="utf-8")
         print(f"[{cfg['name']}] 已勾选 {tid} -> {p}")
+        if not maybe_commit(cfg, req, tid):
+            all_ok = False
     return 0 if all_ok else 1
 
 
@@ -737,6 +1024,9 @@ def cmd_block(args) -> int:
     pairs = resolve_targets(args.targets, args.req)
     if not args.reason.strip():
         sys.exit("必须用 --reason 提供阻塞原因")
+    locks = acquire_locks(pairs, "block")
+    if locks is None:
+        return 1
     all_ok = True
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     for cfg, req in pairs:
@@ -819,7 +1109,7 @@ def main() -> int:
     p = sub.add_parser("list", help="列出各项目下的需求目录与当前任务")
     p.set_defaults(func=cmd_list)
 
-    p = sub.add_parser("new", help="创建需求目录（如: af new REQ-20261218-01 ics css）")
+    p = sub.add_parser("new", help="创建需求目录（如: af new REQ-YYYYMMDD-NN <project-a> <project-b>）")
     p.add_argument("targets", nargs="+")
     p.add_argument("--force", action="store_true", help="已存在也重新初始化（不覆盖已有文件）")
     p.set_defaults(func=cmd_new)
@@ -835,13 +1125,28 @@ def main() -> int:
     p.add_argument("--task", help="额外附加的任务卡路径")
     p.set_defaults(func=cmd_prompt)
 
-    p = sub.add_parser("verify", help="执行验收命令并落盘证据（如: af verify ics css L1 --req REQ-...）")
+    p = sub.add_parser("verify", help="执行验收命令并落盘证据（如: af verify <project...> L1 --req REQ-...）")
     p.add_argument("targets", nargs="+")
     p.add_argument("--req", help="指定需求 ID")
     p.add_argument("--extra", nargs="*", default=[], help="替换命令里的 {extra} 或追加到命令后")
     p.add_argument("--dry-run", action="store_true", help="只打印命令，不执行")
     p.add_argument("--timeout", type=int, default=1800, help="单项目命令超时秒数（默认 1800）")
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("record", help="导入外部流程已完成的验收证据（如测试 skill）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.add_argument("--cmd", required=True, help="实际执行的命令描述")
+    p.add_argument("--log", required=True, help="外部命令输出日志文件路径")
+    p.add_argument("--exit-code", type=int, default=0, help="外部命令退出码（默认 0）")
+    p.add_argument("--source", help="来源流程/技能，例如 backend-service-autotest")
+    p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("clean", help="清理过期的自动验收证据（.md/.log，保留人工 checkpoint）")
+    p.add_argument("projects", nargs="*")
+    p.add_argument("--days", type=int, default=30, help="保留最近 N 天（默认 30）")
+    p.add_argument("--dry-run", action="store_true", help="只列出不删除")
+    p.set_defaults(func=cmd_clean)
 
     p = sub.add_parser("doctor", help="预检项目配置/路径/状态/命令/JDK")
     p.add_argument("projects", nargs="*")
