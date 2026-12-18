@@ -915,14 +915,20 @@ def cmd_doctor(args) -> int:
                 print(f"profile: {profile} ({pfile})")
             else:
                 problems.append(f"profile 文件不存在: {pfile}")
-        # 测试 skill 声明
+        # skills 声明（dev/test 可选）
         skills = cfg.get("skills")
         if skills is None:
-            warns.append("未声明 skills.test（如不使用外部测试流程可忽略）")
-        elif not isinstance(skills, dict) or not str(skills.get("test") or "").strip():
-            problems.append("skills.test 未声明或为空（应写 test: <skill 名>，或删除 skills 段）")
+            warns.append("未声明 skills.dev / skills.test（如不使用外部 skill 可忽略）")
+        elif not isinstance(skills, dict):
+            problems.append("skills 配置必须是映射（如 skills: {dev: ..., test: ...}）")
         else:
-            print(f"测试 skill: {skills['test']}")
+            for key, label in [("dev", "开发 skill"), ("test", "测试 skill")]:
+                if key not in skills:
+                    warns.append(f"未声明 skills.{key}（如不使用外部{label}可忽略）")
+                elif not str(skills.get(key) or "").strip():
+                    problems.append(f"skills.{key} 未声明或为空（应写 {key}: <skill 名>，或删除该项）")
+                else:
+                    print(f"{label}: {skills[key]}")
         commands = cfg.get("commands") or {}
         if not commands:
             problems.append("未配置 commands")

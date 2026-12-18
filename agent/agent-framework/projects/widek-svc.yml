@@ -3,7 +3,8 @@ path: /Users/zhaoxin/code/inner/widek/widek-svc
 git_root: /Users/zhaoxin/code/inner/widek
 profile: java-spring
 skills:
-  test: backend-service-autotest   # 测试执行/验收遵循该 skill，结果用 af record 落证据
+  dev: backend-service-feature-development   # 文档解析/预检/分支/dev SQL/Nacos/代码与测试源码/POM/api
+  test: backend-service-autotest   # 测试执行/验收，结果用 af record 落证据   # 测试执行/验收遵循该 skill，结果用 af record 落证据
 jdk: 8
 
 required_layers: [L1]

@@ -12,6 +12,7 @@
 | `name` | 项目名（命令里用） |
 | `path` | 项目工作目录（命令默认 cwd） |
 | `git_root` | git 仓库根（多模块时 `path` 可能只是子目录，如 widek-svc） |
+| `skills.dev` | 可选：开发阶段外部 skill（如 `backend-service-feature-development`），af prompt/doctor 会带入校验；按它的流程生成代码/测试源码与 dev SQL/Nacos |
 | `skills.test` | 可选：测试执行/验收集成的外部 skill（如 `backend-service-autotest`），af prompt 会带入；应用其命令后用 `af record` 落证据 |
 | `profile` | 对应 `profiles/<profile>.md`，`af prompt` 自动注入技术栈规则（如 `java-spring` / `node-vue`） |
 | `commit.mode` | `manual`（默认）/ `per_task`（signoff 通过后自动 commit）/ `end` |

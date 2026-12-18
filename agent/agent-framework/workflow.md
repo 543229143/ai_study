@@ -28,7 +28,8 @@
 
 ## 2. 实现（agent）
 
-- 用 `scripts/af prompt <project> [--req <REQ-ID>]` 生成完整上下文（规则 + 配置 + plan + 任务卡）给 agent
+- 用 `scripts/af prompt <project> [--req <REQ-ID>]` 生成完整上下文（规则 + 配置 + profile + plan + 任务卡）给 agent
+- 若项目配置 `skills.dev`（如 `backend-service-feature-development`），开发阶段按该 skill 流程/约束执行（文档解析/预检/分支/dev SQL/Nacos/代码与测试源码），框架负责 plan/任务状态与验收证据
 - 只改任务卡允许的范围；小步提交
 - 遇到与任务卡冲突的现实：停下来报告，不改任务卡自说自话
 
