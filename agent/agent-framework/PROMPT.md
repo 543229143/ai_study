@@ -1,16 +1,16 @@
 # 本轮指令（循环模式每轮喂给 agent）
 
-你在一个有 `AGENTS.md` 的项目里工作。先读它，再读 `docs/plan.md`。
+你在一个由 agent-framework 集中管理的项目中工作：框架规则在 `agent-framework/AGENTS.md`，本轮提示词由 `scripts/af prompt <project> --req <REQ-ID>` 生成（包含规则、项目配置、当前需求 `plan.md` 和任务卡）。
 
 ## 本轮做什么
 
-1. 读 `docs/plan.md`。跳过「已知缺口」整节，找到该节之前的**第一条** `- [ ]`。
+1. 读当前需求目录的 `plan.md`（`state/<project>/<REQ-ID>/plan.md`）。跳过「已知缺口」整节，找到该节之前的**第一条** `- [ ]`。
 2. 只做这一条。不要顺手做第二条，不要顺手做缺口，不要顺手重构。
 3. 下手前先搜代码，确认它是不是已经实现了。**不要假设"没实现"。**
 
 ## 怎么算做完
 
-- 这一条的"判定证据"能跑出来，并把输出记下来。
+- 这一条的"判定证据"能跑出来：用 `scripts/af verify <project> <层> --req <REQ-ID> --extra ...` 落盘。
 - 原有测试仍然通过。
 - 没有删测试、放宽断言、跳过用例。
 
@@ -19,14 +19,9 @@
 
 ## 做完必须做三件事
 
-1. 把 `docs/plan.md` 里这一条改成 `- [x]`，在「已完成」加一行指向 checkpoint。正文不要写进 plan.md。
-2. 新建 `docs/checkpoints/<编号>.md`（照 `docs/templates/checkpoint.md`；没有这个文件就写下面五栏）：
-   - 改了什么
-   - 怎么验的（命令 + 输出）
-   - 没做什么 / 已知缺口
-   - 剩余风险
-   - 下一步（一条，具体）
-3. `git commit`，信息用 `feat:` / `fix:` / `docs:` 前缀。工作区留脏文件视为本轮失败。
+1. 把当前需求 `plan.md` 里这一条改成 `- [x]`。正文不要写进 plan.md。
+2. 在 `state/<project>/<REQ-ID>/checkpoints/T<编号>.md` 按 `templates/checkpoint.md` 写检查点（改了什么 / 怎么验的 / 没做什么 / 剩余风险 / 下一步）。
+3. 在项目仓库 `git commit`，信息用 `feat:` / `fix:` / `docs:` 前缀。工作区留脏文件视为本轮失败。
 
 ## 禁止
 

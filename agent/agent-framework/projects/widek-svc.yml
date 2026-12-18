@@ -4,8 +4,9 @@ git_root: /Users/zhaoxin/code/inner/widek
 profile: java-maven
 jdk: 8
 
+required_layers: [L1]
 commands:
-  L1: mvn -pl widek-svc test -Dtest={extra}
+  L1: mvn -pl widek-svc -am test -Dtest={extra} -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
   L2: mvn -pl widek-svc -am test
   L4: mvn -pl widek-svc test
 

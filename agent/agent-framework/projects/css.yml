@@ -4,8 +4,9 @@ git_root: /Users/zhaoxin/code/inner/css
 profile: java-maven
 jdk: 8
 
+required_layers: [L1]
 commands:
-  L1: mvn -pl css-service test -Dtest={extra}
+  L1: mvn -pl css-service -am test -Dtest={extra} -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
   L2: mvn -pl css-service -am test
   L4: mvn -pl css-service test
 
@@ -21,6 +22,7 @@ sensitive_paths:
   - "**/pom.xml"
   - css-service/src/main/resources/mapper/**
 
-known_baseline: {}
+known_baseline:
+  note: "css-service 全量测试有 4 个既有环境类错误：CssServiceApplicationTests.contextLoads、QiyuSyncJobTest 3 个用例（Failed to load ApplicationContext）"
 
 state_dir: /Users/zhaoxin/code/ai/ai_study/agent/agent-framework/state/css

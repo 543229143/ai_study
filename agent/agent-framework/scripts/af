@@ -1,30 +1,37 @@
 #!/usr/bin/env python3
-"""agent-framework 统一 CLI（集中配置 + 集中状态，支持一个需求跨多个项目）。
+"""agent-framework 统一 CLI（配置/状态集中，需求目录隔离，支持多项目同一 REQ-ID）。
 
-用法：
+状态结构：
+  state/<project>/<REQ-ID>/
+    ├── plan.md
+    ├── tasks/
+    └── checkpoints/
+
+常用：
   scripts/af list
-  scripts/af next ics
-  scripts/af next ics web_widek                 # 跨项目需求
-  scripts/af prompt ics                         # 输出给 AI 的完整提示词
-  scripts/af prompt ics web_widek [--task <path>]
-  scripts/af req <REQ-ID>                       # 按需求 ID 查各项目的任务/证据
-  scripts/af req                                 # 列出所有需求 ID
-  scripts/af verify ics L1 --extra MyTest       # 跑 L1 测试，写证据到 state/<project>/checkpoints/
-  scripts/af verify ics web_widek L2
-  scripts/af verify ics L1 --extra MyTest --dry-run
+  scripts/af new REQ-20261218-01 ics css
+  scripts/af next ics css --req REQ-20261218-01
+  scripts/af prompt ics css --req REQ-20261218-01
+  scripts/af verify ics css L1 --req REQ-20261218-01 --extra ReplyAppServiceRegenerateTest
+  scripts/af gate ics css --req REQ-20261218-01
+  scripts/af req REQ-20261218-01
+  scripts/af doctor ics css
 
-依赖：python3 + PyYAML（yaml）。
+依赖：python3 + PyYAML。
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
-import glob
+import fnmatch
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 try:
@@ -35,7 +42,13 @@ except ImportError:
 FRAMEWORK = Path(__file__).resolve().parent.parent
 PROJECTS_DIR = FRAMEWORK / "projects"
 STATE_DIR = FRAMEWORK / "state"
-LAYERS = {"L1", "L2", "L3", "L4", "L5"}
+LAYERS = {"L1", "L2", "L4", "L5"}
+REQ_RE = re.compile(r"REQ-\d{8}-\d{2,}")
+TASK_RE = re.compile(r"^\s*- \[ \]\s+\*\*([A-Za-z0-9][A-Za-z0-9._/-]*)\*\*\s*(.*)$")
+
+
+def available_projects() -> list[str]:
+    return sorted(p.stem for p in PROJECTS_DIR.glob("*.yml"))
 
 
 def load_project(name: str) -> dict:
@@ -50,96 +63,304 @@ def load_project(name: str) -> dict:
     return data
 
 
-def available_projects() -> list[str]:
-    return sorted(p.stem for p in PROJECTS_DIR.glob("*.yml"))
+def state_dir_of(cfg: dict) -> Path:
+    return Path(cfg.get("state_dir") or (STATE_DIR / cfg["name"]))
 
 
-def plan_path(cfg: dict) -> Path:
-    return Path(cfg["state_dir"]) / "plan.md"
+def req_dirs(cfg: dict) -> list[Path]:
+    base = state_dir_of(cfg)
+    if not base.is_dir():
+        return []
+    return sorted(d for d in base.iterdir() if d.is_dir() and REQ_RE.fullmatch(d.name))
 
 
-def read_plan(cfg: dict) -> str:
-    p = plan_path(cfg)
+def plan_path(cfg: dict, req: str) -> Path:
+    return state_dir_of(cfg) / req / "plan.md"
+
+
+def read_plan(cfg: dict, req: str) -> str:
+    p = plan_path(cfg, req)
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
-def current_task(cfg: dict) -> tuple[str | None, str | None]:
-    """返回 (任务编号, 任务行文本)。优先「现在做」段的第一个未勾选项，否则全文第一个未勾选项。"""
-    plan = read_plan(cfg)
+def current_task(cfg: dict, req: str) -> tuple[str | None, str | None]:
+    """返回 (任务编号, 任务行)；忽略「## 已知缺口」之后的项。"""
+    plan = read_plan(cfg, req)
     if not plan:
         return None, None
-    in_now = False
-    fallback = None
     for line in plan.splitlines():
-        if line.startswith("## "):
-            in_now = line.strip() == "## 现在做"
-            continue
-        m = re.match(r"^\s*- \[ \]\s+\*\*([A-Za-z0-9][A-Za-z0-9._/-]*)\*\*\s*(.*)$", line)
+        if line.startswith("## ") and "已知缺口" in line:
+            break
+        m = TASK_RE.match(line)
         if m:
-            if in_now:
-                return m.group(1), line.strip()
-            if fallback is None:
-                fallback = (m.group(1), line.strip())
-    return fallback if fallback else (None, None)
+            return m.group(1), line.strip()
+    return None, None
 
+
+def resolve_targets(targets: list[str], req_opt: str | None) -> list[tuple[dict, str]]:
+    """把 [projects.../REQ-ID...] + --req 解析为 [(project_cfg, req_id), ...]。"""
+    projects: list[str] = []
+    reqs: list[str] = []
+    for t in targets:
+        if t in available_projects():
+            projects.append(t)
+        elif REQ_RE.fullmatch(t):
+            reqs.append(t)
+        else:
+            sys.exit(f"未知目标: {t}（应为项目名或需求 ID，如 ics / REQ-20261218-01）")
+    if len(reqs) > 1 or (req_opt and reqs and req_opt != reqs[0]):
+        sys.exit("一次只能处理一个需求 ID")
+    req = req_opt or (reqs[0] if reqs else None)
+    if req and not REQ_RE.fullmatch(req):
+        sys.exit(f"需求 ID 格式不合法: {req}（示例: REQ-20261218-01）")
+    if not projects and not req:
+        sys.exit("请指定项目名和/或需求 ID")
+    if req:
+        if not projects:
+            projects = [p for p in available_projects()
+                        if (state_dir_of(load_project(p)) / req).is_dir()]
+            if not projects:
+                sys.exit(f"没有任何项目包含需求 {req}")
+        return [(load_project(p), req) for p in projects]
+
+    pairs: list[tuple[dict, str]] = []
+    for p in projects:
+        cfg = load_project(p)
+        dirs = req_dirs(cfg)
+        if not dirs:
+            sys.exit(f"项目 {p} 还没有需求目录，先执行: af new <REQ-ID> {p}")
+        if len(dirs) > 1:
+            names = ", ".join(d.name for d in dirs)
+            sys.exit(f"项目 {p} 有多个需求目录（{names}），请用 REQ-ID 或 --req 指定")
+        pairs.append((cfg, dirs[0].name))
+    return pairs
+
+
+def safe_id(task_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", task_id).strip("-") or "verify"
+
+
+def java_major(home: str) -> str | None:
+    try:
+        out = subprocess.check_output([str(Path(home) / "bin" / "java"), "-version"],
+                                      text=True, stderr=subprocess.STDOUT)
+        first = out.splitlines()[0] if out else ""
+        m = re.search(r'version "([^"]+)"', first)
+        ver = m.group(1) if m else first
+        if ver.startswith("1."):
+            return ver.split(".")[1]
+        return ver.split(".")[0]
+    except Exception:
+        return None
+
+
+def java_home_for(version) -> str | None:
+    if not version:
+        return None
+    try:
+        out = subprocess.check_output(["/usr/libexec/java_home", "-v", str(version)],
+                                      text=True, stderr=subprocess.DEVNULL)
+        home = out.strip()
+        if home and java_major(home) == str(version):
+            return home
+    except Exception:
+        pass
+    # 回退：扫描本机 JDK 安装目录，避免 java_home -v 8 误返回其他版本
+    for base in [Path("/Library/Java/JavaVirtualMachines"), Path.home() / ".sdkman/candidates/java", Path("/usr/lib/jvm")]:
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir()):
+            cand = d / "Contents" / "Home" if (d / "Contents" / "Home").is_dir() else d
+            if java_major(str(cand)) == str(version):
+                return str(cand)
+    return None
+
+
+def build_env(cfg: dict) -> dict:
+    env = dict(os.environ)
+    jh = java_home_for(cfg.get("jdk"))
+    if jh:
+        env["JAVA_HOME"] = jh
+        env["PATH"] = str(Path(jh) / "bin") + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def path_matches(path: str, pattern: str) -> bool:
+    if fnmatch.fnmatch(path, pattern):
+        return True
+    if pattern.startswith("**/"):
+        return fnmatch.fnmatch("/" + path, "*/" + pattern[3:])
+    return False
+
+
+def changed_files(cfg: dict) -> list[str]:
+    root = str(cfg.get("git_root") or cfg.get("path"))
+    files: list[str] = []
+    base = None
+    for cand in ["main", "master", "origin/main", "origin/master"]:
+        try:
+            subprocess.check_output(["git", "-C", root, "rev-parse", "--verify", cand],
+                                    text=True, stderr=subprocess.DEVNULL)
+            base = subprocess.check_output(["git", "-C", root, "merge-base", cand, "HEAD"],
+                                           text=True, stderr=subprocess.DEVNULL).strip()
+            break
+        except Exception:
+            pass
+    cmds = [
+        ["git", "-C", root, "diff", "--name-only"],
+        ["git", "-C", root, "diff", "--cached", "--name-only"],
+        ["git", "-C", root, "ls-files", "--others", "--exclude-standard"],
+    ]
+    if base:
+        cmds.append(["git", "-C", root, "diff", "--name-only", f"{base}..HEAD"])
+    for cmd in cmds:
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
+            files.extend([x.strip() for x in out.splitlines() if x.strip()])
+        except Exception:
+            pass
+    return sorted(set(files))
+
+
+def all_task_ids(cfg: dict, req: str) -> list[str]:
+    plan = read_plan(cfg, req)
+    ids: list[str] = []
+    for line in plan.splitlines():
+        if line.startswith("## ") and "已知缺口" in line:
+            break
+        m = re.match(r"^\s*- \[[ xX]\]\s+\*\*([A-Za-z0-9][A-Za-z0-9._/-]*)\*\*", line)
+        if m:
+            ids.append(m.group(1))
+    return ids
+
+
+def latest_task(cfg: dict, req: str) -> tuple[str | None, str | None, bool]:
+    """返回 (任务编号, 行, 是否未勾选)。优先第一条未勾选，否则最后一条已勾选。"""
+    tid, line = current_task(cfg, req)
+    if tid:
+        return tid, line, True
+    plan = read_plan(cfg, req)
+    last_checked = None
+    for line in plan.splitlines():
+        if line.startswith("## ") and "已知缺口" in line:
+            break
+        m = re.match(r"^\s*- \[[xX]\]\s+\*\*([A-Za-z0-9][A-Za-z0-9._/-]*)\*\*", line)
+        if m:
+            last_checked = (m.group(1), line.strip())
+    if last_checked:
+        return last_checked[0], last_checked[1], False
+    return None, None, False
+
+
+def task_has_evidence_line(cfg: dict, req: str, tid: str) -> bool:
+    plan = read_plan(cfg, req)
+    in_task = False
+    for line in plan.splitlines():
+        if line.startswith("## ") and "已知缺口" in line:
+            break
+        m = re.match(r"^\s*- \[[ xX]\]\s+\*\*([A-Za-z0-9][A-Za-z0-9._/-]*)\*\*", line)
+        if m:
+            in_task = (m.group(1) == tid)
+            continue
+        if in_task and ("判定证据" in line or "怎么验" in line):
+            return True
+    return False
+
+
+def evidence_mark(md: Path) -> str:
+    text = md.read_text(encoding="utf-8", errors="ignore")
+    if "- 结论: 通过" in text or "- 结论：通过" in text:
+        return "通过"
+    if "- 结论: 未通过" in text or "- 结论：未通过" in text:
+        return "未通过"
+    return "记录"
+
+
+# ---------------- commands ----------------
 
 def cmd_list(_args) -> int:
     print(f"项目配置目录: {PROJECTS_DIR}\n状态目录: {STATE_DIR}\n")
-    print(f"{'项目':<12} {'路径':<48} {'当前任务'}")
-    print("-" * 100)
+    print(f"{'项目':<12} {'需求目录':<20} {'当前任务'}")
+    print("-" * 70)
     for name in available_projects():
         cfg = load_project(name)
-        tid, _ = current_task(cfg)
-        print(f"{name:<12} {cfg.get('path', ''):<48} {tid or '-'}")
+        dirs = req_dirs(cfg)
+        if not dirs:
+            print(f"{name:<12} {'-':<20} -")
+            continue
+        for d in dirs:
+            tid, _ = current_task(cfg, d.name)
+            print(f"{name:<12} {d.name:<20} {tid or '-'}")
+    return 0
+
+
+def cmd_new(args) -> int:
+    pairs = resolve_targets(args.targets, None)
+    for cfg, req in pairs:
+        rdir = state_dir_of(cfg) / req
+        if rdir.exists() and not args.force:
+            print(f"已存在，跳过: {rdir}")
+            continue
+        (rdir / "tasks").mkdir(parents=True, exist_ok=True)
+        (rdir / "checkpoints").mkdir(parents=True, exist_ok=True)
+        plan = rdir / "plan.md"
+        if plan.exists() and not args.force:
+            print(f"已存在，未改动: {plan}")
+            continue
+        if plan.exists() and args.force:
+            print(f"已存在，--force 下仍保留原 plan.md 不覆盖: {plan}")
+            continue
+        tpl = FRAMEWORK / "templates" / "plan.md"
+        text = tpl.read_text(encoding="utf-8") if tpl.exists() else "# 计划与验收\n"
+        text = text.replace("<REQ-ID>", req).replace("<project>", cfg["name"])
+        plan.write_text(text, encoding="utf-8")
+        print(f"已创建: {rdir}")
     return 0
 
 
 def cmd_next(args) -> int:
-    for i, name in enumerate(args.projects):
-        cfg = load_project(name)
-        tid, line = current_task(cfg)
+    pairs = resolve_targets(args.targets, args.req)
+    for i, (cfg, req) in enumerate(pairs):
         if i:
             print()
-        print(f"== {name} ({cfg.get('path')}) ==")
+        print(f"== {cfg['name']} / {req} ({cfg.get('path')}) ==")
+        tid, line = current_task(cfg, req)
         if tid:
             print(line)
-            task_card = Path(cfg["state_dir"]) / "tasks" / f"{tid}.md"
-            if task_card.exists():
-                print(f"任务卡: {task_card}")
-            else:
-                print("任务卡: 无（小片可不建任务卡）")
+            card = state_dir_of(cfg) / req / "tasks" / f"{tid}.md"
+            print(f"任务卡: {card if card.exists() else '无（小片可不建任务卡）'}")
         else:
             print("plan.md 里没有待办任务")
     return 0
 
 
 def cmd_prompt(args) -> int:
-    projects = args.projects
-    cfgs = [load_project(name) for name in projects]
-    rules = FRAMEWORK / "AGENTS.md"
-    out: list[str] = []
-    out.append("# 本次开发任务（agent-framework 集中管理）\n")
-    if len(cfgs) > 1:
+    pairs = resolve_targets(args.targets, args.req)
+    projects = [cfg["name"] for cfg, _ in pairs]
+    out: list[str] = ["# 本次开发任务（agent-framework 集中管理）\n"]
+    if len(pairs) > 1:
         out.append("## 跨项目需求\n")
-        out.append(f"- 涉及项目: {', '.join(projects)}")
-        out.append("- 每个项目的改动都受该项目配置的 `allowed/forbidden/sensitive` 与验收命令约束；")
-        out.append("- 每个项目分别跑对应验收层并在 checkpoint 记录证据，不能只验证其中一个项目；")
+        out.append(f"- 需求 ID: {pairs[0][1]}；涉及项目: {', '.join(projects)}")
+        out.append("- 每个项目的改动都受该项目配置的 forbidden/sensitive 与验收命令约束；")
+        out.append("- 每个项目分别跑对应验收层并在各自需求目录的 checkpoints 记录证据，不能只验证其中一个项目；")
         out.append("- 任务若涉及接口契约，先写/改契约文档，再做实现，最后做两端的真实联调或契约测试。\n")
+    rules = FRAMEWORK / "AGENTS.md"
     out.append("## 通用守则（AGENTS.md）\n")
     out.append(rules.read_text(encoding="utf-8") if rules.exists() else "(缺少 AGENTS.md)\n")
-    for cfg in cfgs:
+    for cfg, req in pairs:
         name = cfg["name"]
-        out.append(f"\n## 项目配置：{name}\n")
+        rdir = state_dir_of(cfg) / req
+        out.append(f"\n## 项目配置：{name} / 需求 {req}\n")
         yml = PROJECTS_DIR / f"{name}.yml"
         out.append("```yaml\n" + yml.read_text(encoding="utf-8").strip() + "\n```\n")
         out.append(f"- 工作目录: `{cfg.get('path')}`")
         out.append(f"- 命令执行目录: `{cfg.get('git_root') or cfg.get('path')}`")
-        out.append(f"- 状态目录: `{state_dir_of(cfg)}`\n")
-        out.append(f"### 当前计划（{plan_path(cfg)}）\n")
-        out.append(read_plan(cfg).strip() or "(空)")
-        tid, _ = current_task(cfg)
+        out.append(f"- 需求状态目录: `{rdir}`\n")
+        out.append(f"### 当前计划（{rdir / 'plan.md'}）\n")
+        out.append(read_plan(cfg, req).strip() or "(空)")
+        tid, _ = current_task(cfg, req)
         if tid:
-            card = Path(state_dir_of(cfg)) / "tasks" / f"{tid}.md"
+            card = rdir / "tasks" / f"{tid}.md"
             if card.exists():
                 out.append(f"\n### 任务卡（{card}）\n")
                 out.append(card.read_text(encoding="utf-8").strip())
@@ -155,77 +376,20 @@ def cmd_prompt(args) -> int:
     return 0
 
 
-def state_dir_of(cfg: dict) -> Path:
-    return Path(cfg.get("state_dir") or (STATE_DIR / cfg["name"]))
-
-
-def safe_id(task_id: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", task_id).strip("-") or "verify"
-
-
-REQ_RE = re.compile(r"REQ-\d{8}-\d{2,}")
-
-
-def cmd_req(args) -> int:
-    """按需求 ID 发现各项目中的任务、任务卡、证据；不带参数时列出所有需求 ID。"""
-    if not args.req_id:
-        found: dict[str, list[str]] = {}
-        for name in available_projects():
-            cfg = load_project(name)
-            sd = state_dir_of(cfg)
-            for f in [sd / "plan.md", *sorted((sd / "tasks").glob("*.md")), *sorted((sd / "checkpoints").glob("*"))]:
-                if f.is_file():
-                    for rid in REQ_RE.findall(f.read_text(encoding="utf-8")):
-                        found.setdefault(rid, [])
-                        if name not in found[rid]:
-                            found[rid].append(name)
-        if not found:
-            print("未发现任何需求 ID（格式 REQ-YYYYMMDD-NN/Txx）")
-            return 0
-        for rid in sorted(found):
-            print(f"{rid:<28} {', '.join(found[rid])}")
-        return 0
-
-    rid = args.req_id
-    if not REQ_RE.fullmatch(rid):
-        sys.exit(f"需求 ID 格式不合法: {rid}（示例: REQ-20261218-01）")
-    matched_any = False
-    for name in available_projects():
-        cfg = load_project(name)
-        sd = state_dir_of(cfg)
-        lines = []
-        plan = sd / "plan.md"
-        if plan.exists():
-            for ln, line in enumerate(plan.read_text(encoding="utf-8").splitlines(), 1):
-                if rid in line:
-                    lines.append(f"  plan.md:{ln}: {line.strip()}")
-        task_files = sorted((sd / "tasks").glob(f"*{rid}*.md")) if (sd / "tasks").exists() else []
-        task_card_lines = [f"  任务卡: {f}" for f in task_files]
-        ckpt_files = sorted((sd / "checkpoints").glob(f"*{rid}*")) if (sd / "checkpoints").exists() else []
-        ckpt_lines = [f"  证据: {f}" for f in ckpt_files if f.is_file()]
-        if lines or task_card_lines or ckpt_lines:
-            matched_any = True
-            print(f"== {name} ==")
-            for x in lines + task_card_lines + ckpt_lines:
-                print(x)
-    if not matched_any:
-        print(f"未找到需求 {rid} 在各项目中的任务或证据")
-    return 0
-
-
 def cmd_verify(args) -> int:
-    projects = args.projects
-    if not projects:
-        sys.exit("至少指定一个项目，例如: af verify ics L1 --extra MyTest")
-    layer = args.layer.upper()
-    if layer not in LAYERS:
-        sys.exit(f"未知验收层: {layer}（应为 L1~L5）")
+    tokens = list(args.targets)
+    if not tokens or tokens[-1].upper() not in LAYERS:
+        sys.exit("用法: af verify <projects/REQ-ID...> <L1|L2|L4|L5> [--req REQ-ID] [--extra ...]")
+    layer = tokens[-1].upper()
+    pairs = resolve_targets(tokens[:-1], args.req)
     extra = " ".join(args.extra).strip()
+    if extra and not re.fullmatch(r"[A-Za-z0-9_,.$:/@+\-* ]+", extra):
+        sys.exit(f"--extra 含非法字符（仅允许测试名/路径等安全字符）: {extra}")
     now = datetime.datetime.now()
     stamp = now.strftime("%Y%m%d-%H%M%S")
     all_ok = True
-    for name in projects:
-        cfg = load_project(name)
+    for cfg, req in pairs:
+        name = cfg["name"]
         commands = cfg.get("commands") or {}
         if layer not in commands:
             print(f"[{name}] 未配置 {layer} 验收命令，跳过（请检查 projects/{name}.yml）")
@@ -234,44 +398,65 @@ def cmd_verify(args) -> int:
         raw_cmd = str(commands[layer])
         if "{extra}" in raw_cmd:
             if not extra:
-                print(f"[{name}] {layer} 命令包含 {{extra}}，请通过 --extra <值> 传入（如测试类名）")
+                print(f"[{name}] {layer} 命令包含 {{extra}}，请通过 --extra <值> 传入")
                 all_ok = False
                 continue
             raw_cmd = raw_cmd.replace("{extra}", extra)
         elif extra:
             raw_cmd = raw_cmd + " " + extra
         cwd = Path(cfg.get("git_root") or cfg.get("path"))
-        task_id, _ = current_task(cfg)
-        print(f"\n== [{name}] {layer} ==")
+        task_id, _ = current_task(cfg, req)
+        print(f"\n== [{name}/{req}] {layer} ==")
         print(f"cwd: {cwd}")
         print(f"cmd: {raw_cmd}")
         if args.dry_run:
             print("(dry-run，不执行)")
             continue
         started = datetime.datetime.now()
-        proc = subprocess.run(raw_cmd, shell=True, cwd=str(cwd), text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        timeout_s = args.timeout
+        try:
+            proc = subprocess.run(shlex.split(raw_cmd), cwd=str(cwd), text=True,
+                                  env=build_env(cfg), timeout=timeout_s,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            returncode = proc.returncode
+            output = proc.stdout or ""
+        except subprocess.TimeoutExpired as te:
+            returncode = 124
+            partial = te.stdout or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", "replace")
+            output = (partial or "") + f"\n[af] 命令超时（>{timeout_s}s），已终止\n"
+        except Exception as e:
+            returncode = 127
+            output = f"[af] 执行失败: {e}\n"
         elapsed = (datetime.datetime.now() - started).total_seconds()
-        output = proc.stdout or ""
         print(output, end="" if output.endswith("\n") else "\n")
-        ok = proc.returncode == 0
+        ok = returncode == 0
         all_ok = all_ok and ok
-        ckpt_dir = state_dir_of(cfg) / "checkpoints"
+        ckpt_dir = state_dir_of(cfg) / req / "checkpoints"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         label = safe_id(task_id) if task_id else "verify"
-        log_path = ckpt_dir / f"{label}-{layer}-{stamp}.md"
-        log_path.write_text(
-            f"# 验收证据 {name} {layer}\n\n"
+        md_path = ckpt_dir / f"{label}-{layer}-{stamp}.md"
+        raw_path = ckpt_dir / f"{label}-{layer}-{stamp}.log"
+        raw_path.write_text(output, encoding="utf-8")
+        max_chars = 6000
+        shown = output
+        if len(output) > max_chars:
+            shown = f"...（前文略，完整日志见 {raw_path}）...\n" + output[-max_chars:]
+        md_path.write_text(
+            f"# 验收证据 {name}/{req} {layer}\n\n"
             f"- 时间: {now.isoformat(timespec='seconds')}\n"
+            f"- 需求 ID: {req}\n"
             f"- cwd: `{cwd}`\n"
             f"- 命令: `{raw_cmd}`\n"
-            f"- 退出码: {proc.returncode}\n"
+            f"- 退出码: {returncode}\n"
             f"- 耗时: {elapsed:.1f}s\n"
-            f"- 结论: {'通过' if ok else '未通过'}\n\n"
-            f"```text\n{output.rstrip()}\n```\n",
+            f"- 结论: {'通过' if ok else '未通过'}\n"
+            f"- 完整日志: `{raw_path}`\n\n"
+            f"```text\n{shown.rstrip()}\n```\n",
             encoding="utf-8",
         )
-        print(f"[{name}] 证据已写入: {log_path}")
+        print(f"[{name}] 证据已写入: {md_path}")
     if args.dry_run:
         print("\n(dry-run 结束，未执行命令)")
         return 0
@@ -279,32 +464,259 @@ def cmd_verify(args) -> int:
     return 0 if all_ok else 1
 
 
+def cmd_doctor(args) -> int:
+    names = args.projects or available_projects()
+    fail = False
+    for name in names:
+        cfg = load_project(name)
+        print(f"== doctor {name} ==")
+        problems: list[str] = []
+        warns: list[str] = []
+        path = Path(cfg.get("path", ""))
+        git_root = Path(cfg.get("git_root") or cfg.get("path", ""))
+        if not path.is_dir():
+            problems.append(f"path 不存在: {path}")
+        if not git_root.is_dir():
+            problems.append(f"git_root 不存在: {git_root}")
+        base = state_dir_of(cfg)
+        dirs = req_dirs(cfg)
+        if not base.is_dir():
+            warns.append(f"状态目录不存在: {base}（用 af new 创建需求目录）")
+        print(f"需求目录: {', '.join(d.name for d in dirs) if dirs else '-'}")
+        commands = cfg.get("commands") or {}
+        if not commands:
+            problems.append("未配置 commands")
+        if not (FRAMEWORK / "AGENTS.md").exists():
+            problems.append("缺少框架 AGENTS.md")
+        for d in dirs:
+            for sub in ["plan.md", "tasks", "checkpoints"]:
+                if not (d / sub).exists():
+                    warns.append(f"{d.name} 缺少 {sub}")
+            plan = d / "plan.md"
+            if plan.exists() and "## 已知缺口" not in plan.read_text(encoding="utf-8"):
+                warns.append(f"{d.name}/plan.md 缺少标题 ## 已知缺口")
+        jdk = cfg.get("jdk")
+        if jdk:
+            jh = java_home_for(jdk)
+            if jh:
+                print(f"JDK {jdk}: {jh}")
+            else:
+                warns.append(f"系统未找到配置的 JDK {jdk}（af verify 将使用当前默认 java）")
+        for w in warns:
+            print(f"  WARN: {w}")
+        for pr in problems:
+            print(f"  FAIL: {pr}")
+        if problems:
+            fail = True
+        if not problems and not warns:
+            print("  OK")
+    return 1 if fail else 0
+
+
+def gate_one(cfg: dict, req: str) -> bool:
+    name = cfg["name"]
+    rdir = state_dir_of(cfg) / req
+    print(f"== gate {name}/{req} ==")
+    ok = True
+    tid, _, unchecked = latest_task(cfg, req)
+    if not tid:
+        print("  FAIL: plan 没有任务条目")
+        ok = False
+    else:
+        print(f"任务: {tid}（{'未勾选' if unchecked else '已勾选'}）")
+        if not task_has_evidence_line(cfg, req, tid):
+            print("  FAIL: plan 中该任务缺少「判定证据」")
+            ok = False
+        ckdir = rdir / "checkpoints"
+        ckpts = sorted(ckdir.glob(f"{safe_id(tid)}-*.md")) if ckdir.exists() else []
+        passed = [f for f in ckpts if evidence_mark(f) == "通过"]
+        if not passed:
+            print("  FAIL: 没有该任务通过的验收证据（先跑 af verify）")
+            ok = False
+        else:
+            latest = passed[-1]
+            print(f"  证据: 通过（{len(passed)} 份，最新 {latest.name}）")
+            required = cfg.get("required_layers") or ["L1"]
+            for layer in required:
+                if not any(f.name.startswith(f"{safe_id(tid)}-{layer}-") for f in passed):
+                    print(f"  FAIL: 缺少必需验收层 {layer} 的通过证据")
+                    ok = False
+            ev_mtime = latest.stat().st_mtime
+            files = changed_files(cfg)
+            stale = []
+            for f in files:
+                p = Path(str(cfg.get("git_root") or cfg.get("path"))) / f
+                if p.exists() and p.stat().st_mtime > ev_mtime + 1:
+                    stale.append(f)
+            if stale:
+                print("  FAIL: 以下改动晚于最新通过证据，需重跑 af verify:")
+                for f in stale[:10]:
+                    print(f"    - {f}")
+                ok = False
+            manual = ckdir / f"{safe_id(tid)}.md"
+            if not manual.exists():
+                print(f"  FAIL: 缺少人工 checkpoint: {manual}")
+                ok = False
+            else:
+                text = manual.read_text(encoding="utf-8", errors="ignore")
+                if "未通过" in text:
+                    print("  FAIL: 人工 checkpoint 结论为未通过")
+                    ok = False
+                elif "部分通过" in text:
+                    print("  WARN: 人工 checkpoint 结论为部分通过（记录缺口后再签字）")
+    files = changed_files(cfg) if tid else []
+    forbidden = sorted({f for pat in (cfg.get("forbidden_paths") or [])
+                        for f in files if path_matches(f, pat)})
+    sensitive = sorted({f for pat in (cfg.get("sensitive_paths") or [])
+                        for f in files if path_matches(f, pat)})
+    if forbidden:
+        print("  FAIL: 改动命中禁止路径:")
+        for f in forbidden:
+            print(f"    - {f}")
+        ok = False
+    if sensitive:
+        print("  注意: 改动命中敏感路径（需在 checkpoint/说明中明确）:")
+        for f in sensitive:
+            print(f"    - {f}")
+    if not files:
+        print("  工作区无未提交改动（或非 git 仓库）")
+    print(f"  结论: {'通过' if ok else '未通过'}")
+    return ok
+
+
+def cmd_gate(args) -> int:
+    pairs = resolve_targets(args.targets, args.req)
+    all_ok = True
+    for cfg, req in pairs:
+        all_ok = gate_one(cfg, req) and all_ok
+    return 0 if all_ok else 1
+
+
+def cmd_signoff(args) -> int:
+    """自动模式用：gate 通过后把指定/当前任务勾成 - [x]。"""
+    pairs = resolve_targets(args.targets, args.req)
+    all_ok = True
+    for cfg, req in pairs:
+        ok = gate_one(cfg, req)
+        if not ok:
+            print(f"[{cfg['name']}] gate 未通过，不勾选 plan")
+            all_ok = False
+            continue
+        tid, _, unchecked = latest_task(cfg, req)
+        if args.task:
+            tid = args.task
+            plan_text = read_plan(cfg, req)
+            if f"**{tid}**" not in plan_text:
+                print(f"[{cfg['name']}] plan 中找不到任务 {tid}")
+                all_ok = False
+                continue
+            if re.search(r"^\s*- \[x\]\s+\*\*" + re.escape(tid) + r"\*\*", plan_text, re.M):
+                print(f"[{cfg['name']}] 任务 {tid} 已经是 [x]")
+                continue
+            unchecked = True
+        if not tid or not unchecked:
+            print(f"[{cfg['name']}] 没有可勾选的未完成任务")
+            all_ok = False
+            continue
+        p = plan_path(cfg, req)
+        text = p.read_text(encoding="utf-8")
+        pattern = re.compile(r"(^\s*)- \[ \](\s+\*\*" + re.escape(tid) + r"\*\*)", re.M)
+        new_text, n = pattern.subn(r"\1- [x]\2", text, count=1)
+        if n == 0:
+            print(f"[{cfg['name']}] 未能勾选任务 {tid}（未找到 - [ ] 行）")
+            all_ok = False
+            continue
+        p.write_text(new_text, encoding="utf-8")
+        print(f"[{cfg['name']}] 已勾选 {tid} -> {p}")
+    return 0 if all_ok else 1
+
+
+def cmd_req(args) -> int:
+    if not args.req_id:
+        for name in available_projects():
+            cfg = load_project(name)
+            for d in req_dirs(cfg):
+                tid, _ = current_task(cfg, d.name)
+                print(f"{d.name:<20} {name:<12} {tid or '-'}")
+        return 0
+    rid = args.req_id
+    if not REQ_RE.fullmatch(rid):
+        sys.exit(f"需求 ID 格式不合法: {rid}（示例: REQ-20261218-01）")
+    matched = False
+    for name in available_projects():
+        cfg = load_project(name)
+        rdir = state_dir_of(cfg) / rid
+        if not rdir.is_dir():
+            continue
+        matched = True
+        print(f"== {name} / {rid} ({rdir}) ==")
+        plan = rdir / "plan.md"
+        if plan.exists():
+            for ln, line in enumerate(plan.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"\*\*[A-Za-z0-9._/-]+\*\*", line) and ("- [ ]" in line or "- [x]" in line):
+                    print(f"  plan.md:{ln}: {line.strip()}")
+        tdir = rdir / "tasks"
+        if tdir.is_dir():
+            for f in sorted(tdir.glob("*.md")):
+                print(f"  任务卡: {f}")
+        cdir = rdir / "checkpoints"
+        if cdir.is_dir():
+            for f in sorted(cdir.glob("*.md")):
+                print(f"  证据[{evidence_mark(f)}]: {f}")
+    if not matched:
+        print(f"未找到需求 {rid} 在任何项目下的目录")
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="af", description="agent-framework 统一 CLI（集中配置/状态，支持多项目）")
+    parser = argparse.ArgumentParser(prog="af", description="agent-framework 统一 CLI（需求目录隔离，多项目同 REQ-ID）")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("list", help="列出项目配置与当前任务")
+    p = sub.add_parser("list", help="列出各项目下的需求目录与当前任务")
     p.set_defaults(func=cmd_list)
 
-    p = sub.add_parser("next", help="查看一个或多个项目当前待办")
-    p.add_argument("projects", nargs="+")
+    p = sub.add_parser("new", help="创建需求目录（如: af new REQ-20261218-01 ics css）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--force", action="store_true", help="已存在也重新初始化（不覆盖已有文件）")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("next", help="查看需求当前待办（项目/REQ-ID）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID（项目下有多个需求时必填）")
     p.set_defaults(func=cmd_next)
 
     p = sub.add_parser("prompt", help="生成给 AI 的提示词（可多项目）")
-    p.add_argument("projects", nargs="+")
-    p.add_argument("--task", help="额外附加的任务卡路径（跨项目需求可用）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.add_argument("--task", help="额外附加的任务卡路径")
     p.set_defaults(func=cmd_prompt)
 
-    p = sub.add_parser("req", help="按需求 ID 汇总各项目的任务/卡/证据")
-    p.add_argument("req_id", nargs="?", default=None)
-    p.set_defaults(func=cmd_req)
-
-    p = sub.add_parser("verify", help="执行验收命令并落盘证据（可多项目）")
-    p.add_argument("projects", nargs="*")
-    p.add_argument("layer", help="验收层：L1~L5")
+    p = sub.add_parser("verify", help="执行验收命令并落盘证据（如: af verify ics css L1 --req REQ-...）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
     p.add_argument("--extra", nargs="*", default=[], help="替换命令里的 {extra} 或追加到命令后")
     p.add_argument("--dry-run", action="store_true", help="只打印命令，不执行")
+    p.add_argument("--timeout", type=int, default=1800, help="单项目命令超时秒数（默认 1800）")
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("doctor", help="预检项目配置/路径/状态/命令/JDK")
+    p.add_argument("projects", nargs="*")
+    p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("gate", help="门禁检查：证据通过 + 未触碰禁止路径")
+    p.add_argument("targets", nargs="*")
+    p.add_argument("--req", help="指定需求 ID")
+    p.set_defaults(func=cmd_gate)
+
+    p = sub.add_parser("signoff", help="自动模式：gate 通过后勾选当前任务（- [ ] → - [x]）")
+    p.add_argument("targets", nargs="+")
+    p.add_argument("--req", help="指定需求 ID")
+    p.add_argument("--task", help="指定任务编号，默认取当前未勾选的第一条")
+    p.set_defaults(func=cmd_signoff)
+
+    p = sub.add_parser("req", help="按需求 ID 跨项目汇总（不带参数列出全部）")
+    p.add_argument("req_id", nargs="?", default=None)
+    p.set_defaults(func=cmd_req)
 
     args = parser.parse_args()
     return args.func(args)

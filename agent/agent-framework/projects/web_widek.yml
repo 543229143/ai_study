@@ -4,10 +4,10 @@ git_root: /Users/zhaoxin/code/inner/web_widek
 profile: node-vue
 package_manager: npm
 
+required_layers: [L1]
 commands:
   L1: npm run test:unit -- {extra}
   L2: npm run test:unit
-  L3: npm run build:stage
   L4: npm run test:unit
 
 forbidden_paths:
